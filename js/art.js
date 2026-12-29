@@ -371,7 +371,7 @@ export function drawSign(ctx, cx, top, text) {
   return { x, y: top, w, h };
 }
 
-export function drawHero(ctx, x, y, face, frame, moving, time) {
+export function drawHero(ctx, x, y, face, frame, moving, time, burn = 0) {
   const ox = Math.round(x) - 8;
   const oy = Math.round(y) - 26;
   const step = moving ? Math.floor(frame) % 4 : 0;
@@ -419,6 +419,10 @@ export function drawHero(ctx, x, y, face, frame, moving, time) {
     px(ctx, ox + 9, oy + 8 - bob, "#201410", 1, 1);
   }
   px(ctx, ox + 7, oy + 12 - bob, "#e0c080", 2, 2);
+  if (burn > 0) {
+    ctx.fillStyle = "rgba(196, 48, 36," + Math.min(0.55, 0.28 + burn * 0.3) + ")";
+    ctx.fillRect(ox + 1, oy + 1 - bob, 15, 24);
+  }
 }
 
 export function drawEyes(ctx, pairs, time, watch) {

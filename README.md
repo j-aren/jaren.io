@@ -1,6 +1,6 @@
 # jaren.io
 
-Pixel night clearing for Javi. Placeholder copy is still in the content files. Remove the `noindex` meta tag in `index.html` at launch.
+Pixel night clearing for Javi. Remove the `noindex` meta tag in `index.html` at launch.
 
 ## Run locally
 

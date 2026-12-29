@@ -33,12 +33,12 @@ function layoutFor(w, h) {
     base: Math.round(clamp(fireY - (portrait ? 6 : 4), horizon + 96, h - 28)),
   };
   const shop = {
-    x: Math.round(clamp(fireX + rx - (portrait ? 18 : 10), 8, w - 58)),
+    x: Math.round(clamp(fireX + rx + (portrait ? -18 : 16), 8, w - 58)),
     base: Math.round(clamp(fireY + (portrait ? 8 : 4), horizon + 70, h - 28)),
   };
   const board = {
-    x: Math.round(clamp(portrait ? Math.max(fireX - 28, 58) : fireX + rx * 0.22, 8, w - 30)),
-    base: Math.round(clamp(fireY + (portrait ? ry * 0.55 : ry * 0.42), fireY + 20, h - 28)),
+    x: Math.round(clamp(portrait ? Math.max(8, fireX - 54) : fireX + 46, 8, w - 30)),
+    base: Math.round(clamp(fireY + (portrait ? ry * 0.95 : ry * 0.42), fireY + (portrait ? 36 : 20), h - 28)),
   };
 
   const fronts = {
@@ -79,7 +79,7 @@ function stampEllipse(dirt, w, h, cx, cy, rx, ry) {
     for (let x = x0; x <= x1; x++) {
       const dx = (x - cx) / rx;
       const dy = (y - cy) / ry;
-      const wobble = (Math.sin(x * 0.21 + y * 0.13) + Math.sin(x * 0.07 - y * 0.17)) * 0.045;
+      const wobble = (Math.sin(x * 0.21 + y * 0.13) + Math.sin(x * 0.07 - y * 0.17)) * 0.02;
       if (dx * dx + dy * dy <= 1 + wobble) dirt[y * w + x] = 1;
     }
   }
@@ -109,9 +109,12 @@ function buildDirt(w, h, layout) {
   const dirt = new Uint8Array(w * h);
   const c = layout.clearing;
   stampEllipse(dirt, w, h, c.x, c.y, c.rx, c.ry);
-  const pathR = Math.max(11, Math.round(Math.min(w, h) * 0.034));
+  stampEllipse(dirt, w, h, c.x, c.y + Math.round(c.ry * 0.28), Math.round(c.rx * 0.96), Math.round(c.ry * 0.92));
+  const pathR = Math.max(13, Math.round(Math.min(w, h) * 0.04));
   stampPath(dirt, w, h, c.x - c.rx * 0.55, c.y + 4, layout.fronts.projects.x, layout.fronts.projects.y, pathR);
   stampPath(dirt, w, h, c.x + c.rx * 0.5, c.y + 2, layout.fronts.interests.x, layout.fronts.interests.y, pathR);
+  stampPath(dirt, w, h, c.x + c.rx * 0.35, c.y + c.ry * 0.72, layout.fronts.interests.x, layout.fronts.interests.y, pathR + 2);
+  stampPath(dirt, w, h, c.x - c.rx * 0.35, c.y + c.ry * 0.72, layout.fronts.projects.x, layout.fronts.projects.y, pathR + 2);
   stampPath(dirt, w, h, c.x, c.y, layout.fronts.intro.x, layout.fronts.intro.y, pathR);
   stampEllipse(dirt, w, h, layout.fronts.projects.x, layout.fronts.projects.y, pathR + 2, pathR);
   stampEllipse(dirt, w, h, layout.fronts.interests.x, layout.fronts.interests.y, pathR + 3, pathR);
@@ -128,7 +131,31 @@ function buildDirt(w, h, layout) {
   }
   clearBehind(wide, w, h, layout.tower.x - 2, layout.tower.base, 34);
   clearBehind(wide, w, h, layout.shop.x - 4, layout.shop.base, 58);
+  fillLowerNotches(wide, w, h, layout);
   return wide;
+}
+
+function fillLowerNotches(dirt, w, h, layout) {
+  const c = layout.clearing;
+  const y0 = Math.max(1, Math.floor(c.y));
+  const y1 = Math.min(h - 3, Math.ceil(c.y + c.ry + 16));
+  const x0 = Math.max(2, Math.floor(c.x - c.rx - 18));
+  const x1 = Math.min(w - 3, Math.ceil(c.x + c.rx + 18));
+  for (let y = y0; y <= y1; y++) {
+    for (let x = x0; x <= x1; x++) {
+      if (dirt[y * w + x]) continue;
+      const left = dirt[y * w + x - 1] || dirt[y * w + x - 2];
+      const right = dirt[y * w + x + 1] || dirt[y * w + x + 2];
+      const above = dirt[(y - 1) * w + x];
+      if (above && left && right) dirt[y * w + x] = 1;
+    }
+  }
+  for (let y = y0; y <= y1; y++) {
+    for (let x = x0; x <= x1; x++) {
+      if (dirt[y * w + x] || !dirt[(y - 1) * w + x]) continue;
+      if (dirt[y * w + x - 3] && dirt[y * w + x + 3]) dirt[y * w + x] = 1;
+    }
+  }
 }
 
 function clearBehind(dirt, w, h, x, base, width) {
@@ -194,7 +221,6 @@ function inSolid(world, x, y) {
 
 export function canStand(world, x, y) {
   if (!onDirt(world, x, y)) return false;
-  if (!onDirt(world, x - 3, y) || !onDirt(world, x + 3, y)) return false;
   if (inSolid(world, x, y)) return false;
   return true;
 }
@@ -220,11 +246,37 @@ export function nearestOpen(world, x, y) {
   return best || { x: world.layout.spawn.x, y: world.layout.spawn.y };
 }
 
-export function findPath(world, sx, sy, tx, ty) {
+function standCell(world, x, y, cell, avoidFire = false) {
+  const base = { x: Math.round(x / cell), y: Math.round(y / cell) };
+  if (canPath(world, base.x * cell, base.y * cell, avoidFire)) return base;
+  let best = base;
+  let bestD = Infinity;
+  for (let oy = -2; oy <= 2; oy++) {
+    for (let ox = -2; ox <= 2; ox++) {
+      const next = { x: base.x + ox, y: base.y + oy };
+      if (!canPath(world, next.x * cell, next.y * cell, avoidFire)) continue;
+      const d = ox * ox + oy * oy;
+      if (d < bestD) {
+        bestD = d;
+        best = next;
+      }
+    }
+  }
+  return best;
+}
+
+function canPath(world, x, y, avoidFire) {
+  if (!canStand(world, x, y)) return false;
+  if (!avoidFire) return true;
+  const box = world.solids[3];
+  return !(x > box.x - 14 && x < box.x + box.w + 14 && y > box.y - 10 && y < box.y + box.h + 14);
+}
+
+export function findPath(world, sx, sy, tx, ty, avoidFire = true) {
   const cell = 4;
-  const start = { x: Math.round(sx / cell), y: Math.round(sy / cell) };
   const goalPoint = canStand(world, tx, ty) ? { x: tx, y: ty } : nearestOpen(world, tx, ty);
-  const goal = { x: Math.round(goalPoint.x / cell), y: Math.round(goalPoint.y / cell) };
+  const start = standCell(world, sx, sy, cell, avoidFire);
+  const goal = standCell(world, goalPoint.x, goalPoint.y, cell, avoidFire);
   const key = (p) => p.x + "," + p.y;
   const queue = [start];
   const came = new Map([[key(start), null]]);
@@ -242,7 +294,7 @@ export function findPath(world, sx, sy, tx, ty) {
       const next = { x: cur.x + dx, y: cur.y + dy };
       const id = key(next);
       if (came.has(id)) continue;
-      if (!canStand(world, next.x * cell, next.y * cell)) continue;
+      if (!canPath(world, next.x * cell, next.y * cell, avoidFire)) continue;
       came.set(id, cur);
       queue.push(next);
     }
@@ -263,7 +315,7 @@ export function drawFrame(ctx, world, state) {
   const { w, h, layout } = world;
   ctx.drawImage(world.bg, 0, 0);
   const sprites = [
-    { y: state.player.y, draw: () => drawHero(ctx, state.player.x, state.player.y, state.player.face, state.player.frame, state.player.moving, state.time) },
+    { y: state.player.y, draw: () => drawHero(ctx, state.player.x, state.player.y - (state.player.hop || 0), state.player.face, state.player.frame, state.player.moving, state.time, state.player.burn || 0) },
     { y: layout.board.base, draw: () => drawBoard(ctx, layout.board.x, layout.board.base) },
     { y: layout.fire.y + 8, draw: () => drawFlame(ctx, layout.fire.x, layout.fire.y, state.time, state.poke > 0) },
   ];
@@ -281,6 +333,17 @@ export function drawFrame(ctx, world, state) {
   const watch = Math.hypot(state.player.x - edge.x, state.player.y - edge.y) < Math.max(edge.rx, edge.ry) + 8
     && (Math.abs(state.player.x - layout.eyes[0][0]) < w * 0.42 || Math.abs(state.player.x - layout.eyes[1][0]) < w * 0.42);
   drawEyes(ctx, layout.eyes, state.reduced ? 0 : state.time, watch);
+
+  if (state.player.smoke > 0) {
+    const puff = state.reduced ? 1 : Math.floor(state.time * 8) % 3;
+    const sx = Math.round(state.player.x);
+    const sy = Math.round(state.player.y - 28 - (state.player.hop || 0));
+    ctx.fillStyle = "rgba(180,176,168,0.85)";
+    ctx.fillRect(sx - 1, sy - puff, 2, 2);
+    ctx.fillRect(sx + 2, sy - 3 - puff, 2, 2);
+    ctx.fillStyle = "rgba(120,116,110,0.7)";
+    ctx.fillRect(sx, sy - 6 - puff, 2, 1);
+  }
 
   if (!state.reduced) {
     for (let i = 0; i < 12; i++) {

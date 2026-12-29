@@ -62,7 +62,6 @@ canvas {
 }
 
 .brand { margin: 0; white-space: nowrap; }
-.brand span { color: var(--muted); margin-left: 0.4rem; }
 
 nav { display: flex; flex-wrap: nowrap; gap: 8px; }
 
@@ -120,6 +119,8 @@ a, button {
 .dialog-body {
   overflow: auto;
   min-height: 0;
+  flex: 1 1 auto;
+  padding-bottom: 6px;
 }
 
 .dialog ul, .fallback ul {
@@ -173,14 +174,15 @@ html.no-canvas .fallback {
 .skip {
   position: absolute;
   left: 8px;
-  top: -40px;
+  top: 0;
   z-index: 5;
   background: var(--bone);
   color: var(--ink);
   padding: 8px;
+  transform: translateY(-120%);
 }
 
-.skip:focus { top: 8px; }
+.skip:focus { transform: none; top: 8px; }
 
 :focus { outline: none; }
 :focus-visible {
@@ -208,7 +210,6 @@ html.no-canvas .fallback {
     padding: 4px 6px;
     border-width: 1px;
   }
-  .brand span { display: none; }
   .hint { font-size: 14px; left: 8px; bottom: 8px; }
   .dialog { bottom: 10px; max-height: 62vh; }
 }
@@ -216,6 +217,15 @@ html.no-canvas .fallback {
 @media (max-width: 380px) {
   .hud a, .social a { padding: 4px 5px; }
   .brand { font-size: 13px; }
+}
+
+@media (min-width: 2000px) {
+  html, body { font-size: 30px; }
+  .hud a, .social a {
+    padding: 10px 14px;
+    min-height: 52px;
+  }
+  .hint { font-size: 28px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

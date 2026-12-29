@@ -20,7 +20,8 @@ const state = {
   poke: 0,
   path: [],
   pending: null,
-  player: { x: 0, y: 0, vx: 0, vy: 0, face: "down", frame: 0, moving: false },
+  burnLock: false,
+  player: { x: 0, y: 0, vx: 0, vy: 0, face: "down", frame: 0, moving: false, hop: 0, burn: 0, smoke: 0 },
 };
 
 let world = null;
@@ -131,9 +132,9 @@ function hitBuilding(point) {
   return null;
 }
 
-function walkTo(x, y, pending) {
+function walkTo(x, y, pending, avoidFire = true) {
   const goal = canStand(world, x, y) ? { x, y } : nearestOpen(world, x, y);
-  state.path = findPath(world, state.player.x, state.player.y, goal.x, goal.y);
+  state.path = findPath(world, state.player.x, state.player.y, goal.x, goal.y, avoidFire);
   state.pending = pending || null;
 }
 
@@ -160,9 +161,7 @@ function openPanel(id, push) {
   dialogTitle.textContent = id === "projects" ? "Projects" : id === "interests" ? "Interests" : content.site.owner || "Javi";
   dialogBody.replaceChildren();
   if (id === "intro") {
-    const p = document.createElement("p");
-    p.textContent = content.site.intro || "";
-    dialogBody.append(p);
+    dialogBody.append(introParagraphs(content.site.intro || ""));
   } else if (id === "projects") {
     dialogBody.append(projectList(content.projects.projects || []));
   } else if (id === "interests") {
@@ -227,9 +226,20 @@ function interestList(interests) {
   return list;
 }
 
+function introParagraphs(text) {
+  const wrap = document.createElement("div");
+  for (const part of text.split(/\n\s*\n/)) {
+    const p = document.createElement("p");
+    p.textContent = part.trim();
+    wrap.append(p);
+  }
+  return wrap;
+}
+
 function fillPage() {
-  document.getElementById("owner").textContent = content.site.owner || "Javi";
-  document.getElementById("intro-text").textContent = content.site.intro || "";
+  document.getElementById("intro-owner").textContent = content.site.owner || "Javi";
+  const intro = document.getElementById("intro-text");
+  intro.replaceWith(introParagraphs(content.site.intro || ""));
   const projects = document.getElementById("project-list");
   projects.replaceChildren(projectList(content.projects.projects || []));
   const interests = document.getElementById("interest-list");
@@ -258,7 +268,10 @@ function tick(now) {
   if (!document.hidden) {
     state.time += dt;
     if (state.poke > 0) state.poke -= dt;
+    if (state.player.burn > 0) state.player.burn = Math.max(0, state.player.burn - dt);
+    if (state.player.smoke > 0) state.player.smoke = Math.max(0, state.player.smoke - dt);
     step(dt);
+    touchFire();
     arrivePending();
     if (ctx) drawFrame(ctx, world, state);
     setPrompt(nearestLandmark());
@@ -301,12 +314,88 @@ function slideTo(nx, ny) {
       return;
     }
   }
+  const reach = Math.max(1, Math.hypot(sx, sy));
+  for (let dist = reach; dist >= 0.4; dist -= 0.4) {
+    for (const side of [0, 1, -1, 2, -2]) {
+      const px = player.x + (sx / reach) * dist + (-sy / reach) * side;
+      const py = player.y + (sy / reach) * dist + (sx / reach) * side;
+      if (canStand(world, px, py)) {
+        player.x = px;
+        player.y = py;
+        return;
+      }
+    }
+  }
   player.vx *= 0.2;
   player.vy *= 0.2;
 }
 
+function touchingFire() {
+  const box = world.solids[3];
+  const player = state.player;
+  return player.x > box.x - 8 && player.x < box.x + box.w + 8 && player.y > box.y - 2 && player.y < box.y + box.h + 8;
+}
+
+function landAwayFromFire() {
+  const fire = world.layout.fire;
+  const player = state.player;
+  let dx = player.x - fire.x;
+  let dy = player.y - fire.y;
+  const len = Math.hypot(dx, dy) || 1;
+  dx /= len;
+  dy /= len;
+  for (let dist = 28; dist <= 42; dist += 2) {
+    const x = fire.x + dx * dist;
+    const y = fire.y + dy * dist;
+    if (canStand(world, x, y)) return { x, y };
+  }
+  return nearestOpen(world, player.x + dx * 18, player.y + dy * 18);
+}
+
+function touchFire() {
+  const player = state.player;
+  if (!touchingFire()) {
+    if (!keys.size) state.burnLock = false;
+    return;
+  }
+  if (state.burnLock || state.hopping) return;
+  state.burnLock = true;
+  state.path = [];
+  state.pending = null;
+  player.burn = reduced ? 0.7 : 0.45;
+  player.smoke = reduced ? 0.5 : 0.9;
+  player.vx = 0;
+  player.vy = 0;
+  if (reduced) return;
+  const land = landAwayFromFire();
+  state.hopping = { t: 0, x0: player.x, y0: player.y, x1: land.x, y1: land.y };
+}
+
 function step(dt) {
   const player = state.player;
+  if (state.hopping) {
+    const hop = state.hopping;
+    hop.t += dt;
+    const u = Math.min(1, hop.t / 0.28);
+    player.x = hop.x0 + (hop.x1 - hop.x0) * u;
+    player.y = hop.y0 + (hop.y1 - hop.y0) * u;
+    player.hop = Math.sin(u * Math.PI) * 7;
+    player.moving = true;
+    player.face = hop.x1 < hop.x0 ? "left" : "right";
+    if (u >= 1) {
+      player.x = hop.x1;
+      player.y = hop.y1;
+      player.hop = 0;
+      player.moving = false;
+      state.hopping = null;
+      if (!canStand(world, player.x, player.y)) {
+        const open = nearestOpen(world, player.x, player.y);
+        player.x = open.x;
+        player.y = open.y;
+      }
+    }
+    return;
+  }
   let ax = 0;
   let ay = 0;
   if (keys.has("arrowleft") || keys.has("a")) ax -= 1;
@@ -361,7 +450,8 @@ canvas.addEventListener("pointerdown", (event) => {
   const point = screenToWorld(event.clientX, event.clientY);
   const fire = world.layout.fire;
   if (Math.hypot(point.x - fire.x, point.y - fire.y) < 16) {
-    walkTo(world.layout.fronts.fire.x, world.layout.fronts.fire.y, "fire");
+    state.poke = 0.8;
+    walkTo(fire.x, fire.y + 2, null, false);
     return;
   }
   const building = hitBuilding(point);

@@ -1,22 +1,31 @@
 {
   "projects": [
     {
-      "name": "[Placeholder] Short project",
-      "description": "[Placeholder] One-line description.",
-      "status": "[Placeholder] Status"
+      "name": "LeagueHub",
+      "description": "A site for running gaming leagues and tournaments. You can set up a league, run brackets, and keep track of standings. It's free to use, and the only paid extras are cosmetic, so nobody can pay to win.",
+      "status": "In private preview, planned for late February 2027.",
+      "link": "https://leaguehub.net"
     },
     {
-      "name": "[Placeholder] Project with a link",
-      "description": "[Placeholder] A slightly longer description that wraps onto a second line so the layout can be judged with more text.",
-      "status": "[Placeholder] Status",
-      "link": "https://example.com/placeholder-project"
+      "name": "TinyPixelHub",
+      "description": "A site for pixel games like Stardew Valley and Witchbrook. I want it to have a release calendar, gift guides, checklists, and my own reviews.",
+      "status": "Early planning, not built yet."
     },
     {
-      "name": "[Placeholder] Longer project name that wraps across the column",
-      "description": "[Placeholder] A longer description. This entry includes both an optional link and an optional image, and the copy is long enough to show how a project block holds several lines without crowding the status or the title.",
-      "status": "[Placeholder] Status",
-      "link": "https://example.com/placeholder-project-with-image",
-      "image": "assets/placeholders/project.svg"
+      "name": "Silkbound",
+      "description": "A top-down co-op action RPG set on the Silk Road, made in Unreal Engine. You fight bandits along desert caravan roads with a sword and shield or a bow. I'm working on making the movement and combat feel good before I add the bigger systems.",
+      "status": "In development."
+    },
+    {
+      "name": "SROCodex",
+      "description": "A fan-made database for Silkroad Online, with quests, items, monsters, and an interactive world map. A lot of what people know about the game is scattered across old forums, so I wanted it all in one place. I built it in C#, with data pulled from the game's own files.",
+      "status": "Retired."
+    },
+    {
+      "name": "KeyRogue",
+      "description": "A Windows app I made in C# that presses keys for you in a set order, with your own delays and cooldowns. I used it to experiment with automating Silkroad Online, including reading the screen to find monsters and follow a path.",
+      "status": "Retired.",
+      "link": "https://github.com/j-aren/KeyRogue"
     }
   ]
 }
