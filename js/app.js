@@ -3,6 +3,7 @@ import { blocked, createWorld, drawFrame, findPath } from "./world.js";
 
 const canvas = document.getElementById("scene");
 const ctx = canvas.getContext("2d");
+if (!ctx) document.documentElement.classList.add("no-canvas");
 const promptEl = document.getElementById("prompt");
 const dialog = document.getElementById("dialog");
 const dialogTitle = document.getElementById("dialog-title");
@@ -46,7 +47,7 @@ function resize() {
     state.player.x = world.layout.spawn.x;
     state.player.y = world.layout.spawn.y;
   }
-  ctx.imageSmoothingEnabled = false;
+  if (ctx) ctx.imageSmoothingEnabled = false;
 }
 
 function landmarks() {
@@ -192,14 +193,14 @@ function showLoadError(message) {
 }
 
 function tick(now) {
-  if (!running) return;
+  if (!running || !world || !ctx) return;
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
   if (!document.hidden) {
     state.time += dt;
     if (state.poke > 0) state.poke -= dt;
     step(dt);
-    drawFrame(ctx, world, state);
+    if (ctx) drawFrame(ctx, world, state);
     setPrompt(nearestLandmark());
     frames += 1;
     if (now - fpsStamp >= 1000) {
@@ -263,6 +264,7 @@ function step(dt) {
 }
 
 canvas.addEventListener("pointerdown", (event) => {
+  if (!world) return;
   const point = screenToWorld(event.clientX, event.clientY);
   const fire = world.layout.fire;
   if (Math.hypot(point.x - fire.x, point.y - fire.y) < 14) {
@@ -279,7 +281,7 @@ window.addEventListener("keydown", (event) => {
   }
   if (key === "escape") closePanel(false);
   if ((key === "e" || key === "enter" || key === " ") && dialog.hidden) {
-    const mark = nearestLandmark();
+    const mark = world ? nearestLandmark() : null;
     if (mark) {
       event.preventDefault();
       if (mark.id === "fire") state.poke = 0.8;
@@ -326,7 +328,8 @@ document.addEventListener("visibilitychange", () => {
 
 async function boot() {
   document.documentElement.classList.add("js");
-  resize();
+  if (ctx) resize();
+  else document.documentElement.classList.add("no-canvas");
   try {
     content = await loadContent();
     fillPage();
@@ -335,10 +338,7 @@ async function boot() {
   }
   const id = location.hash.slice(1);
   if (id === "projects" || id === "interests" || id === "intro") openPanel(id, false);
-  requestAnimationFrame(tick);
+  if (ctx) requestAnimationFrame(tick);
 }
 
 boot();
-if (!canvas.getContext) {
-  document.documentElement.classList.add("no-canvas");
-}
