@@ -48,15 +48,11 @@ export function createSound() {
     firePan: null,
     waterPan: null,
     waterSwell: null,
-    humGain: null,
-    humOsc: null,
     hidden: false,
     stepAt: 0,
     blipAt: 0,
-    crackleAt: 0,
     swellAt: 0,
     voices: 0,
-    cabinetNear: false,
   };
 
   function ensure() {
@@ -93,16 +89,6 @@ export function createSound() {
     sound.waterPan = sound.waterGain.pan;
     sound.waterSwell = sound.waterGain;
 
-    const hum = ctx.createOscillator();
-    hum.type = "sine";
-    hum.frequency.value = 98;
-    const humGain = ctx.createGain();
-    humGain.gain.value = 0;
-    hum.connect(humGain);
-    humGain.connect(sound.master);
-    hum.start();
-    sound.humOsc = hum;
-    sound.humGain = humGain;
     return ctx;
   }
 
@@ -157,7 +143,6 @@ export function createSound() {
     writePref(on);
     if (on) unlock();
     else if (sound.master) ramp(sound.master.gain, 0, 0.2);
-    if (!on) setCabinetNear(false);
   }
 
   function setHidden(hidden) {
@@ -218,15 +203,6 @@ export function createSound() {
     };
   }
 
-  function setCabinetNear(near) {
-    sound.cabinetNear = near;
-    if (!sound.humGain || !sound.ctx) return;
-    const now = sound.ctx.currentTime;
-    const target = near && sound.enabled && sound.unlocked && !sound.hidden ? 0.022 : 0;
-    sound.humGain.gain.cancelScheduledValues(now);
-    sound.humGain.gain.setTargetAtTime(target, now, near ? 0.18 : 0.12);
-  }
-
   function update(player, layout, moving, onBoat) {
     if (!sound.ctx || !sound.fireGain) return;
     const fireD = Math.hypot(player.x - layout.fire.x, player.y - layout.fire.y);
@@ -249,12 +225,6 @@ export function createSound() {
       sound.waterGain.gain.setTargetAtTime(crest, now, len * 0.28);
       sound.waterGain.gain.setTargetAtTime(waterAmt * 0.35, now + len * 0.55, len * 0.3);
       sound.swellAt = now + len;
-    }
-
-    if (now >= sound.crackleAt && sound.enabled && sound.unlocked && !sound.hidden) {
-      const loud = 0.008 + nearFire * 0.016;
-      burst(0.03 + Math.random() * 0.04, loud, 900 + Math.random() * 1400, "highpass");
-      sound.crackleAt = now + 0.08 + Math.random() * 0.38;
     }
 
     if (moving && now - sound.stepAt > 0.34) {
@@ -317,7 +287,6 @@ export function createSound() {
     setEnabled,
     setHidden,
     update,
-    setCabinetNear,
     levels,
     capture,
     poke() {
@@ -327,10 +296,6 @@ export function createSound() {
     burn() {
       burst(0.52, 0.062, 2400, "highpass");
       burst(0.28, 0.035, 900, "bandpass");
-    },
-    cabinet() {
-      burst(0.04, 0.1, 1200, "bandpass");
-      tone(140, 0.08, 0.06, "square", 0.03);
     },
     menu() {
       if (!sound.ctx) return;

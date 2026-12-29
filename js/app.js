@@ -124,8 +124,8 @@ function hitBuilding(point) {
   const L = world.layout;
   const boxes = [
     { id: "projects", x: L.lighthouse.x - 8, y: L.lighthouse.base - 110, w: 48, h: 122 },
-    { id: "interests", x: L.cabinet.x - 8, y: L.cabinet.base - 64, w: 42, h: 76 },
-    { id: "intro", x: L.boat.x - 6, y: L.boat.y - 50, w: L.boat.w + 16, h: L.boat.h + 56 },
+    { id: "interests", x: L.house.x - 6, y: L.house.base - 52, w: 48, h: 64 },
+    { id: "intro", x: L.boat.x - 2, y: L.boat.y - 1, w: L.boat.w + 4, h: L.boat.h + 3 },
   ];
   for (const box of boxes) {
     if (point.x >= box.x && point.x <= box.x + box.w && point.y >= box.y && point.y <= box.y + box.h) {
@@ -161,7 +161,7 @@ function openPanel(id, push) {
   if (!content) return;
   lastFocus = document.activeElement;
   dialog.hidden = false;
-  dialog.classList.toggle("arcade", id === "interests");
+  dialog.classList.toggle("interests", id === "interests");
   dialogTitle.textContent = id === "projects" ? "Projects" : id === "interests" ? "Interests" : content.site.owner || "Javi";
   dialogBody.replaceChildren();
   if (id === "intro") {
@@ -236,7 +236,7 @@ let menuIndex = 0;
 function interestMenu(interests) {
   menuIndex = 0;
   const list = document.createElement("ul");
-  list.className = "arcade-menu";
+  list.className = "interest-menu";
   list.setAttribute("role", "listbox");
   list.setAttribute("aria-label", "Interests");
   interests.forEach((interest, index) => {
@@ -255,7 +255,7 @@ function interestMenu(interests) {
 }
 
 function setMenuIndex(index, root = dialogBody, announce = false) {
-  const buttons = [...root.querySelectorAll(".arcade-menu button")];
+  const buttons = [...root.querySelectorAll(".interest-menu button")];
   if (!buttons.length) return;
   const next = (index + buttons.length) % buttons.length;
   if (announce && next !== menuIndex) sound.menu();
@@ -273,7 +273,7 @@ function menuColumns() {
 
 function moveMenu(delta) {
   setMenuIndex(menuIndex + delta, dialogBody, true);
-  const buttons = [...dialogBody.querySelectorAll(".arcade-menu button")];
+  const buttons = [...dialogBody.querySelectorAll(".interest-menu button")];
   if (buttons[menuIndex]) buttons[menuIndex].focus();
 }
 
@@ -524,7 +524,7 @@ window.addEventListener("keydown", (event) => {
     if (event.target === canvas || event.target === document.body) event.preventDefault();
   }
   if (key === "escape") closePanel(false);
-  if (!dialog.hidden && dialog.classList.contains("arcade")) {
+  if (!dialog.hidden && dialog.classList.contains("interests")) {
     if (key === "arrowup" || key === "w") {
       event.preventDefault();
       moveMenu(-1);
@@ -608,13 +608,8 @@ function onBoat() {
   return player.x >= boat.x && player.x <= boat.x + boat.w && player.y >= boat.y && player.y <= boat.y + boat.h + 2;
 }
 
-let cabinetWasNear = false;
 function syncSound() {
   if (!world) return;
-  const near = Math.hypot(state.player.x - world.layout.fronts.interests.x, state.player.y - world.layout.fronts.interests.y) < 28;
-  if (near && !cabinetWasNear) sound.cabinet();
-  cabinetWasNear = near;
-  sound.setCabinetNear(near);
   sound.update(state.player, world.layout, state.player.moving, onBoat());
 }
 

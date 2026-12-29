@@ -181,27 +181,14 @@ a, button {
 .muted { color: var(--muted); margin: 0.2rem 0; }
 .dialog p, .fallback p { margin: 0.25rem 0; max-width: 68ch; }
 
-.dialog.arcade {
-  background: #07140c;
-  box-shadow: 0 0 0 4px #6f9a62;
-  position: fixed;
+.dialog.interests {
+  background: #1a1420;
+  box-shadow: 0 0 0 4px #d7b57a;
 }
 
-.dialog.arcade::after {
-  content: "";
-  pointer-events: none;
-  position: absolute;
-  inset: 0;
-  background: repeating-linear-gradient(
-    to bottom,
-    rgba(0, 0, 0, 0.18) 0 1px,
-    transparent 1px 3px
-  );
-}
+.dialog.interests h2 { color: #ffd089; }
 
-.dialog.arcade h2 { color: #d8ffe0; }
-
-.arcade-menu {
+.interest-menu {
   margin: 0;
   padding: 0;
   list-style: none;
@@ -210,7 +197,7 @@ a, button {
   gap: 0;
 }
 
-.arcade-menu button {
+.interest-menu button {
   width: 100%;
   justify-content: flex-start;
   margin: 0;
@@ -222,12 +209,12 @@ a, button {
   text-align: left;
 }
 
-.arcade-menu button.is-active {
+.interest-menu button.is-active {
   background: transparent;
   color: #f4ffe8;
 }
 
-.arcade-menu button.is-active::before {
+.interest-menu button.is-active::before {
   content: ">";
   margin-right: 0.45em;
   color: #f4ffe8;
@@ -238,8 +225,8 @@ a, button {
 }
 
 @media (min-width: 900px) {
-  .arcade-menu { grid-template-columns: 1fr 1fr; column-gap: 18px; }
-  .arcade-menu button { min-height: 26px; }
+  .interest-menu { grid-template-columns: 1fr 1fr; column-gap: 18px; }
+  .interest-menu button { min-height: 26px; }
 }
 
 .dialog img, .fallback img {
@@ -336,9 +323,12 @@ html.no-canvas .fallback {
 
 @media (min-width: 1100px) {
   .dialog {
-    width: min(920px, calc(100vw - 80px));
-    max-height: min(84vh, 920px);
+    width: min(980px, calc(100vw - 64px));
+    max-height: min(90vh, 860px);
+    line-height: 1.2;
   }
+  .dialog li { margin: 0 0 6px; }
+  .dialog p { margin: 0.1rem 0; }
 }
 
 @media (min-width: 2000px) {
@@ -356,7 +346,18 @@ html.no-canvas .fallback {
   .dialog { line-height: 1.15; }
   .dialog li { margin: 0 0 6px; }
   .dialog p { margin: 0.08rem 0; }
-  .arcade-menu button { min-height: 34px; font-size: 26px; }
+  .interest-menu button { min-height: 34px; font-size: 26px; }
+
+  .speaker {
+    width: 28px;
+    height: 24px;
+    background:
+      linear-gradient(#f3e6cc, #f3e6cc) 0 7px / 7px 10px no-repeat,
+      linear-gradient(#f3e6cc, #f3e6cc) 7px 4px / 5px 16px no-repeat,
+      linear-gradient(#f3e6cc, #f3e6cc) 13px 2px / 4px 20px no-repeat;
+  }
+
+  #sound-toggle { min-width: 52px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -3,9 +3,10 @@ import {
   bakeLightMaps,
   drawBeam,
   drawBoat,
-  drawCabinet,
-  drawCabinetScreen,
+  drawDock,
   drawEyes,
+  drawHouse,
+  drawMoonReflection,
   createFire,
   drawFirepit,
   drawFlame,
@@ -31,18 +32,14 @@ function clamp(v, lo, hi) {
 function layoutFor(w, h) {
   const portrait = h > w * 1.02;
   const horizon = Math.round(clamp(h * (portrait ? 0.22 : 0.34), 64, h * 0.42));
-  const fireX = Math.round(portrait ? w * 0.52 : w * 0.58);
+  const fireX = Math.round(portrait ? w * 0.58 : w * 0.58);
   const fireY = Math.round(clamp(h * (portrait ? 0.58 : 0.64), horizon + 78, h - (portrait ? 150 : 48)));
   const rx = Math.round(clamp(w * (portrait ? 0.28 : 0.16), 46, portrait ? 78 : 120));
   const ry = Math.round(clamp(h * (portrait ? 0.08 : 0.14), 32, portrait ? 52 : 64));
 
-  const lighthouse = {
-    x: Math.round(clamp(portrait ? w * 0.62 : w * 0.78, 8, w - 42)),
-    base: Math.round(clamp(portrait ? fireY - 36 : fireY + 2, horizon + 96, h - 36)),
-  };
-  const cabinet = {
-    x: Math.round(clamp(portrait ? w * 0.22 : (fireX + lighthouse.x) * 0.5 - 28, 8, w - 36)),
-    base: Math.round(clamp(portrait ? horizon + 78 : fireY - 22, horizon + 58, fireY - 8)),
+  const house = {
+    x: Math.round(clamp(portrait ? w * 0.70 : w * 0.76, 8, w - 44)),
+    base: Math.round(clamp(portrait ? fireY + 18 : fireY + 4, horizon + 56, h - 36)),
   };
 
   const shoreBase = Math.round(w * 0.36);
@@ -58,48 +55,55 @@ function layoutFor(w, h) {
     waterTop,
     clearing: { x: fireX, y: fireY + 4, rx, ry },
     fire: { x: fireX, y: fireY },
-    lighthouse,
-    cabinet,
+    house,
     moon: {
       x: Math.round(clamp(portrait ? w * 0.22 : w * 0.18, 24, 80)),
       y: Math.round(clamp(horizon * 0.42, 28, 58)),
     },
     eyes: [
-      [Math.round(clamp(w * 0.1, 12, 40)), horizon + 10],
-      [Math.round(clamp(w * 0.9, w - 42, w - 14)), horizon + 6],
+      [Math.round(clamp(w * 0.62, 40, w - 60)), horizon + 8],
+      [Math.round(clamp(w * 0.88, w - 48, w - 16)), horizon + 6],
     ],
     lightR: Math.round(clamp(Math.min(w, h) * 0.4, 88, 180)),
     beamReach: Math.round(clamp(Math.min(w, h) * 0.55, 90, 220)),
   };
 
-  const boatY = portrait ? Math.round(h * 0.84) : fireY + 8;
+  const boatY = portrait ? Math.round(h * 0.86) : fireY + 36;
   const shore = shoreAt(layout, boatY);
-  const boat = portrait
-    ? { x: 8, y: boatY, w: 48, h: 18 }
-    : { x: Math.max(6, shore - 46), y: boatY, w: 46, h: 18 };
-  layout.boat = boat;
-  const shoreLanding = portrait
-    ? shoreRight + 18
-    : shoreAt(layout, boatY) + 16;
-  layout.shoreLanding = { x: shoreLanding, y: boatY + 6 };
-  layout.plank = {
-    x: boat.x + boat.w - 8,
-    y: boatY + 4,
-    w: Math.max(16, shoreLanding - (boat.x + boat.w - 8) + 4),
-    h: 10,
+  const dock = {
+    x: Math.max(8, shore - 34),
+    y: boatY - 2,
+    w: 40,
+    h: 8,
   };
-  layout.lamp = { x: lighthouse.x + 16, y: lighthouse.base - 82 };
-  layout.spawn = { x: boat.x + Math.round(boat.w * 0.46), y: boat.y + Math.round(boat.h * 0.55) };
+  const boat = {
+    x: dock.x + 2,
+    y: dock.y + dock.h + 2,
+    w: 44,
+    h: 16,
+  };
+  layout.dock = dock;
+  layout.boat = boat;
+  const lightY = portrait ? Math.round(layout.waterTop - 18) : Math.round(horizon + 112);
+  const lightShore = shoreAt(layout, lightY);
+  layout.lighthouse = {
+    x: Math.round(clamp(portrait ? 10 : lightShore + 2, 6, w - 42)),
+    base: Math.round(clamp(portrait ? layout.waterTop - 6 : lightY, horizon + 100, h - 28)),
+  };
+  const shoreLanding = shore + 14;
+  layout.shoreLanding = { x: shoreLanding, y: dock.y + 4 };
+  layout.lamp = { x: layout.lighthouse.x + 16, y: layout.lighthouse.base - 82 };
+  layout.spawn = { x: boat.x + 16, y: boat.y + 10 };
   layout.fronts = {
-    projects: { x: lighthouse.x + 16, y: lighthouse.base + 8 },
-    interests: { x: cabinet.x + 34, y: cabinet.base + 10 },
-    intro: { x: boat.x + Math.round(boat.w * 0.5), y: boat.y + boat.h - 4 },
+    projects: { x: layout.lighthouse.x + 16, y: layout.lighthouse.base + 8 },
+    interests: { x: house.x + 18, y: house.base + 10 },
+    intro: { x: boat.x + 18, y: boat.y + 10 },
     fire: { x: fireX, y: fireY + 28 },
   };
   layout.signs = {
-    intro: { x: boat.x + boat.w * 0.42, y: Math.max(8, boat.y - 46) },
-    projects: { x: lighthouse.x + 16, y: Math.max(8, lighthouse.base - 114) },
-    interests: { x: cabinet.x + 12, y: Math.max(8, cabinet.base - 70) },
+    intro: { x: boat.x + 14, y: Math.max(10, boat.y - 52) },
+    projects: { x: layout.lighthouse.x + (portrait ? 28 : 16), y: Math.max(36, layout.lighthouse.base - 114) },
+    interests: { x: house.x + 18, y: Math.max(36, house.base - 68) },
   };
   return layout;
 }
@@ -164,34 +168,34 @@ function buildDirt(w, h, layout) {
   const pathR = Math.max(12, Math.round(Math.min(w, h) * 0.045));
   const shore = layout.shoreLanding;
   stampPath(dirt, w, h, c.x, c.y, shore.x, shore.y, pathR + 2);
-  stampPath(dirt, w, h, c.x + c.rx * 0.4, c.y - 4, layout.lighthouse.x + 16, layout.lighthouse.base + 2, Math.max(8, pathR - 3));
-  stampPath(dirt, w, h, c.x + 8, c.y - c.ry * 0.4, layout.fronts.interests.x, layout.fronts.interests.y, pathR);
-  stampPath(dirt, w, h, layout.fronts.interests.x, layout.fronts.interests.y, layout.fronts.projects.x, layout.fronts.projects.y, pathR - 2);
-  stampEllipse(dirt, w, h, layout.fronts.projects.x, layout.fronts.projects.y, 10, 7);
+  stampPath(dirt, w, h, c.x - c.rx * 0.3, c.y - 6, layout.fronts.projects.x, layout.fronts.projects.y, Math.max(8, pathR - 2));
+  stampPath(dirt, w, h, c.x + c.rx * 0.45, c.y - 2, layout.fronts.interests.x, layout.fronts.interests.y, pathR);
+  stampEllipse(dirt, w, h, layout.fronts.projects.x, layout.fronts.projects.y, 11, 7);
   stampEllipse(dirt, w, h, layout.fronts.interests.x, layout.fronts.interests.y, pathR + 2, pathR);
-  stampEllipse(dirt, w, h, shore.x, shore.y, pathR + 6, pathR + 2);
-  stampRect(dirt, w, h, layout.boat.x + 3, layout.boat.y + 3, layout.boat.w - 8, layout.boat.h - 5);
-  stampRect(dirt, w, h, layout.plank.x, layout.plank.y, layout.plank.w, layout.plank.h);
-  stampPath(dirt, w, h, layout.plank.x + layout.plank.w, layout.plank.y + 3, shore.x, shore.y, 8);
+  stampEllipse(dirt, w, h, shore.x, shore.y, pathR + 4, pathR + 2);
+  stampRect(dirt, w, h, layout.boat.x + 4, layout.boat.y + 3, layout.boat.w - 10, layout.boat.h - 5);
+  stampRect(dirt, w, h, layout.dock.x, layout.dock.y, layout.dock.w, layout.dock.h);
+  stampPath(dirt, w, h, layout.dock.x + layout.dock.w - 2, layout.dock.y + 3, shore.x, shore.y, 7);
+  stampPath(dirt, w, h, layout.boat.x + layout.boat.w * 0.5, layout.boat.y + 4, layout.dock.x + 8, layout.dock.y + 4, 5);
 
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
       if (!inWater(layout, x, y)) continue;
-      const onBoat = x >= layout.boat.x + 2 && x <= layout.boat.x + layout.boat.w - 3
-        && y >= layout.boat.y + 2 && y <= layout.boat.y + layout.boat.h - 2;
-      const onPlank = x >= layout.plank.x && x <= layout.plank.x + layout.plank.w
-        && y >= layout.plank.y && y <= layout.plank.y + layout.plank.h;
-      if (!onBoat && !onPlank) dirt[y * w + x] = 0;
+      const onBoat = x >= layout.boat.x + 3 && x <= layout.boat.x + layout.boat.w - 4
+        && y >= layout.boat.y + 3 && y <= layout.boat.y + layout.boat.h - 2;
+      const onDock = x >= layout.dock.x && x <= layout.dock.x + layout.dock.w
+        && y >= layout.dock.y && y <= layout.dock.y + layout.dock.h;
+      if (!onBoat && !onDock) dirt[y * w + x] = 0;
     }
   }
-  stampRect(dirt, w, h, layout.boat.x + 3, layout.boat.y + 3, layout.boat.w - 8, layout.boat.h - 5);
-  stampRect(dirt, w, h, layout.plank.x, layout.plank.y, layout.plank.w, layout.plank.h);
-  stampEllipse(dirt, w, h, layout.shoreLanding.x, layout.shoreLanding.y, 16, 12);
+  stampRect(dirt, w, h, layout.boat.x + 4, layout.boat.y + 3, layout.boat.w - 10, layout.boat.h - 5);
+  stampRect(dirt, w, h, layout.dock.x, layout.dock.y, layout.dock.w, layout.dock.h);
+  stampEllipse(dirt, w, h, layout.shoreLanding.x, layout.shoreLanding.y, 14, 10);
 
   clearBehind(dirt, w, h, layout.lighthouse.x - 2, layout.lighthouse.base, 34);
-  clearBehind(dirt, w, h, layout.cabinet.x - 2, layout.cabinet.base, 28);
-  stampEllipse(dirt, w, h, layout.cabinet.x + 12, layout.cabinet.base + 2, 16, 6);
-  stampEllipse(dirt, w, h, layout.lighthouse.x + 16, layout.lighthouse.base + 1, 12, 5);
+  clearBehind(dirt, w, h, layout.house.x, layout.house.base, 36);
+  stampEllipse(dirt, w, h, layout.fronts.projects.x, layout.lighthouse.base + 2, 12, 5);
+  stampEllipse(dirt, w, h, layout.fronts.interests.x, layout.house.base + 2, 14, 6);
   return dirt;
 }
 
@@ -204,22 +208,17 @@ export function createWorld(w, h) {
   const bg = makeCanvas(w, h);
   const ctx = bg.getContext("2d");
   drawSky(ctx, w, h, layout.horizon);
-  drawForest(ctx, w, layout.horizon, layout.horizon + 10);
-  drawGround(ctx, w, h, layout.horizon + 8, dirt);
+  drawGround(ctx, w, h, layout.horizon, dirt);
   drawWater(ctx, w, h, layout);
-  for (let y = layout.plank.y; y < layout.plank.y + layout.plank.h; y++) {
-    for (let x = layout.plank.x; x < layout.plank.x + layout.plank.w; x++) {
-      ctx.fillStyle = ((x + y) & 1) ? "#6a4630" : "#5a3c28";
-      ctx.fillRect(x, y, 1, 1);
-    }
-  }
+  drawForest(ctx, w, layout.horizon, layout.horizon + 10);
+  drawDock(ctx, layout.dock);
   drawLighthouse(ctx, layout.lighthouse.x, layout.lighthouse.base);
-  drawCabinet(ctx, layout.cabinet);
+  drawHouse(ctx, layout.house, false);
   drawFirepit(ctx, layout.fire.x, layout.fire.y);
 
   const solids = [
     { x: layout.lighthouse.x + 4, y: layout.lighthouse.base - 64, w: 20, h: 66 },
-    { x: layout.cabinet.x, y: layout.cabinet.base - 46, w: 24, h: 46 },
+    { x: layout.house.x + 2, y: layout.house.base - 40, w: 32, h: 40 },
     { x: layout.fire.x - 15, y: layout.fire.y - 7, w: 30, h: 18 },
   ];
 
@@ -347,21 +346,22 @@ export function drawFrame(ctx, world, state) {
   ctx.drawImage(world.bg, 0, 0);
   updateFire(world.fire, state.dt || 0.016, state.poke > 0, state.reduced);
   drawRipples(ctx, world, state.time, state.reduced);
+  drawMoonReflection(ctx, layout, state.time, state.reduced);
+  drawDock(ctx, layout.dock);
   const bob = state.reduced ? 0 : Math.round(Math.sin(state.time * 1.4));
   drawBoat(ctx, layout.boat, bob);
 
-  const nearCabinet = Math.hypot(state.player.x - layout.fronts.interests.x, state.player.y - layout.fronts.interests.y) < 28;
+  const nearHouse = Math.hypot(state.player.x - layout.fronts.interests.x, state.player.y - layout.fronts.interests.y) < 30;
+  if (nearHouse) drawHouse(ctx, layout.house, true);
   const sprites = [
     { y: state.player.y, draw: () => drawHero(ctx, state.player.x, state.player.y - (state.player.hop || 0), state.player.face, state.player.frame, state.player.moving, state.time, state.player.burn || 0) },
     { y: layout.fire.y + 8, draw: () => drawFlame(ctx, world.fire, layout.fire.x, layout.fire.y, state.time, state.poke > 0, state.reduced) },
-    { y: layout.cabinet.base, draw: () => drawCabinetScreen(ctx, layout.cabinet, state.time, nearCabinet, state.reduced) },
   ];
   sprites.sort((a, b) => a.y - b.y);
   for (const sprite of sprites) sprite.draw();
 
   applyFirelight(ctx, world.baked, state.time, state.reduced, world.fire.strength);
   drawBeam(ctx, layout, state.time, state.reduced);
-  if (nearCabinet) drawCabinetScreen(ctx, layout.cabinet, state.time, true, state.reduced);
   drawMoon(ctx, layout.moon.x, layout.moon.y);
   drawSign(ctx, layout.signs.projects.x, layout.signs.projects.y, "Projects");
   drawSign(ctx, layout.signs.interests.x, layout.signs.interests.y, "Interests");
