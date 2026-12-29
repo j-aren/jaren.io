@@ -26,11 +26,15 @@
         <a href="#projects" data-panel="projects">Projects</a>
         <a href="#interests" data-panel="interests">Interests</a>
       </nav>
-      <nav id="social" class="social" aria-label="Elsewhere">
-        <a href="https://x.com/j_aren">X</a>
-        <a href="https://github.com/j-aren">GitHub</a>
-      </nav>
-      <button type="button" id="sound-toggle" aria-pressed="true">Sound on</button>
+      <div class="hud-right">
+        <nav id="social" class="social" aria-label="Elsewhere">
+          <a href="https://x.com/j_aren">X</a>
+          <a href="https://github.com/j-aren">GitHub</a>
+        </nav>
+        <button type="button" id="sound-toggle" aria-pressed="true" aria-label="Sound on">
+          <span class="speaker" aria-hidden="true"></span>
+        </button>
+      </div>
     </header>
 
     <p class="hint">WASD / arrows · click to walk</p>

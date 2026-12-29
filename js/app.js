@@ -125,7 +125,7 @@ function hitBuilding(point) {
   const boxes = [
     { id: "projects", x: L.lighthouse.x - 8, y: L.lighthouse.base - 110, w: 48, h: 122 },
     { id: "interests", x: L.cabinet.x - 8, y: L.cabinet.base - 64, w: 42, h: 76 },
-    { id: "intro", x: L.boat.x - 6, y: L.boat.y - 24, w: L.boat.w + 16, h: L.boat.h + 30 },
+    { id: "intro", x: L.boat.x - 6, y: L.boat.y - 50, w: L.boat.w + 16, h: L.boat.h + 56 },
   ];
   for (const box of boxes) {
     if (point.x >= box.x && point.x <= box.x + box.w && point.y >= box.y && point.y <= box.y + box.h) {
@@ -177,6 +177,9 @@ function openPanel(id, push) {
     else dialogClose.focus();
   } else dialogClose.focus();
   if (push) history.pushState({ panel: id }, "", "#" + id);
+  requestAnimationFrame(() => {
+    dialog.classList.toggle("scrolls", dialogBody.scrollHeight > dialogBody.clientHeight + 2);
+  });
 }
 
 function closePanel(fromPop) {
@@ -262,6 +265,10 @@ function setMenuIndex(index, root = dialogBody, announce = false) {
     button.classList.toggle("is-active", on);
     button.setAttribute("aria-selected", on ? "true" : "false");
   });
+}
+
+function menuColumns() {
+  return window.innerWidth >= 900 ? 7 : 1;
 }
 
 function moveMenu(delta) {
@@ -528,6 +535,16 @@ window.addEventListener("keydown", (event) => {
       moveMenu(1);
       return;
     }
+    if (key === "arrowright" || key === "d") {
+      event.preventDefault();
+      moveMenu(menuColumns());
+      return;
+    }
+    if (key === "arrowleft" || key === "a") {
+      event.preventDefault();
+      moveMenu(-menuColumns());
+      return;
+    }
   }
   if ((key === "e" || key === "enter" || key === " ") && dialog.hidden) {
     const mark = world ? nearestLandmark() : null;
@@ -597,6 +614,7 @@ function syncSound() {
   const near = Math.hypot(state.player.x - world.layout.fronts.interests.x, state.player.y - world.layout.fronts.interests.y) < 28;
   if (near && !cabinetWasNear) sound.cabinet();
   cabinetWasNear = near;
+  sound.setCabinetNear(near);
   sound.update(state.player, world.layout, state.player.moving, onBoat());
 }
 
@@ -604,7 +622,7 @@ function paintSoundButton() {
   if (!soundToggle) return;
   soundToggle.setAttribute("aria-pressed", sound.enabled ? "true" : "false");
   soundToggle.setAttribute("aria-label", sound.enabled ? "Sound on" : "Sound off");
-  soundToggle.textContent = sound.enabled ? "Sound on" : "Sound off";
+  soundToggle.classList.toggle("is-off", !sound.enabled);
 }
 
 function unlockSound() {

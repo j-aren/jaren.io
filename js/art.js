@@ -330,30 +330,44 @@ export function drawRipples(ctx, world, time, reduced) {
   }
 }
 
-export function drawBoat(ctx, boat) {
-  const { x, y, w, h } = boat;
-  px(ctx, x + 3, y + h + 1, "rgba(0,0,0,0.4)", w - 4, 2);
+export function drawBoat(ctx, boat, bob = 0) {
+  const { x, w, h } = boat;
+  const y = boat.y + bob;
+  const hull = [
+    [10, 2], [7, 4], [4, 6], [2, 8], [1, 10], [0, h - 6], [1, h - 4], [3, h - 2], [6, h - 1],
+  ];
+  px(ctx, x + 8, y + h, "#0a1824", w - 12, 2);
   for (let row = 0; row < h; row++) {
-    const inset = row < 2 ? 3 - row : row > h - 3 ? row - (h - 3) : 0;
+    let inset = 1;
+    if (row === 0) inset = 12;
+    else if (row === 1) inset = 8;
+    else if (row === 2) inset = 5;
+    else if (row === 3) inset = 3;
+    else if (row > h - 3) inset = 3;
+    else if (row > h - 5) inset = 2;
+    const left = x + inset;
+    const width = w - inset - (row > h - 5 ? 2 : 1);
     const yy = y + row;
-    px(ctx, x + inset, yy, row === 0 || row === h - 1 ? "#2a1c14" : "#4a3224", w - inset * 2, 1);
-    if (row > 1 && row < h - 2 && row % 2 === 0) px(ctx, x + inset + 2, yy, "#6a4a32", w - inset * 2 - 4, 1);
+    px(ctx, left, yy, row === 0 ? "#c4a070" : "#6a4630", width, 1);
+    px(ctx, left, yy, "#3a281c", 1, 1);
+    px(ctx, left + width - 1, yy, "#2a1c14", 1, 1);
+    if (row >= 3 && row <= h - 4) {
+      px(ctx, left + 2, yy, "#4a3224", width - 4, 1);
+      px(ctx, left + 3, yy, "#2c2018", width - 6, 1);
+    }
   }
-  px(ctx, x + 2, y + 1, "#8a6244", w - 6, 1);
-  px(ctx, x + 1, y + 2, "#c4a070", w - 4, 1);
-  px(ctx, x + 3, y + h - 2, "#3a281c", w - 8, 1);
-  px(ctx, x + 4, y + 4, "#7a5438", w - 10, h - 7);
-  px(ctx, x + 5, y + 5, "#5a3c28", w - 12, 1);
-  px(ctx, x + 8, y + 3, "#8a6244", 2, h - 6);
-  px(ctx, x + w - 12, y + 3, "#8a6244", 2, h - 6);
-  px(ctx, x + 9, y + 6, "#3a281c", w - 20, 2);
-  px(ctx, x + 6, y - 1, "#d7b57a", 1, 4);
-  px(ctx, x + 5, y - 2, "#8a6840", 3, 1);
-  px(ctx, x + w - 2, y + 5, "#c4a46a", 10, 1);
-  px(ctx, x + w + 7, y + 3, "#5a4030", 2, 8);
-  px(ctx, x + w + 6, y + 2, "#3a281c", 4, 2);
-  px(ctx, x + w + 6, y + 10, "#2a1c14", 4, 2);
-  px(ctx, x + 2, y + 7, "#1a2830", 2, 2);
+  px(ctx, x + 8, y + 3, "#8a6244", w - 14, 1);
+  px(ctx, x + 14, y + 8, "#7a5438", 12, 2);
+  px(ctx, x + 15, y + 8, "#5a3c28", 10, 1);
+  px(ctx, x + 6, y + 5, "#d7b57a", 1, 6);
+  px(ctx, x + 3, y + 10, "#8a6840", 8, 1);
+  px(ctx, x + w - 12, y + 4, "#d7b57a", 1, 7);
+  px(ctx, x + w - 16, y + 10, "#8a6840", 9, 1);
+  px(ctx, x + 4, y + h - 3, "#163044", w - 8, 1);
+  px(ctx, x + 6, y + h - 2, "#1e4258", w - 12, 1);
+  px(ctx, x + w - 1, y + 7, "#c4a46a", 9, 1);
+  px(ctx, x + w + 7, y + 4, "#5a4030", 2, 9);
+  void hull;
 }
 
 export function drawLighthouse(ctx, x, base) {
@@ -397,22 +411,23 @@ export function drawLighthouse(ctx, x, base) {
 
 export function drawBeam(ctx, layout, time, reduced) {
   const lamp = layout.lamp;
-  const sweep = reduced ? Math.PI * 0.92 : time * 0.28;
+  const sweep = reduced ? Math.PI * 0.95 : time * 0.22;
   const reach = layout.beamReach;
   ctx.save();
-  for (let i = 8; i < reach; i += 1) {
-    const half = 1 + Math.floor(i / 14);
+  for (let i = 6; i < reach; i += 1) {
+    const half = 3 + Math.floor(i / 6);
     const fade = 1 - i / reach;
+    const cx = lamp.x + Math.cos(sweep) * i;
+    const cy = lamp.y + Math.sin(sweep) * i * 0.48;
     for (let s = -half; s <= half; s++) {
-      const ang = sweep + s * 0.028;
-      const x = Math.round(lamp.x + Math.cos(ang) * i);
-      const y = Math.round(lamp.y + Math.sin(ang) * i * 0.55);
+      const edge = Math.abs(s) / half;
+      const x = Math.round(cx + Math.cos(sweep + Math.PI / 2) * s);
+      const y = Math.round(cy + Math.sin(sweep + Math.PI / 2) * s * 0.7);
       if (x < 0 || y < 0 || x >= layout.w || y >= layout.h) continue;
-      const edge = Math.abs(s) / Math.max(1, half);
-      if (edge > 0.45 && ((x * 3 + y) & 3) !== 0) continue;
-      const alpha = (0.22 - edge * 0.14) * fade;
-      if (alpha < 0.035) continue;
-      ctx.fillStyle = "rgba(255, 228, 180," + alpha.toFixed(3) + ")";
+      if (edge > 0.55 && ((x + y) & 1) === 0) continue;
+      const alpha = (edge < 0.35 ? 0.22 : edge < 0.7 ? 0.12 : 0.05) * fade;
+      if (alpha < 0.02) continue;
+      ctx.fillStyle = "rgba(255, 226, 176," + alpha.toFixed(3) + ")";
       ctx.fillRect(x, y, 1, 1);
     }
   }
@@ -450,18 +465,28 @@ export function drawCabinet(ctx, cab) {
 
 export function drawCabinetScreen(ctx, cab, time, on, reduced) {
   const { x, base } = cab;
-  const flicker = reduced ? 0.45 : 0.25 + (Math.sin(time * (on ? 7 : 2.2)) * 0.5 + 0.5) * (on ? 0.55 : 0.2);
-  const glow = on ? "#7dff9a" : "#1a3a28";
-  px(ctx, x + 5, base - 32, on ? "#14301c" : "#0c1810", 14, 12);
-  if (flicker > 0.35) px(ctx, x + 7, base - 30, glow, 10, 2);
-  if (flicker > 0.55) px(ctx, x + 8, base - 26, on ? "#d8ffe0" : "#245038", 8, 1);
-  if (on && flicker > 0.4) px(ctx, x + 6, base - 23, "#9dffb0", 12, 1);
-  if (!on && !reduced && Math.floor(time * 3) % 5 === 0) px(ctx, x + 9, base - 28, "#2a5a38", 6, 1);
-  if (on) {
-    ctx.fillStyle = "rgba(120, 220, 140, 0.18)";
-    ctx.fillRect(x - 6, base - 2, 36, 8);
-    ctx.fillStyle = "rgba(90, 180, 110, 0.1)";
-    ctx.fillRect(x - 10, base + 4, 44, 6);
+  const sx = x + 6;
+  const sy = base - 44;
+  if (!on) {
+    px(ctx, sx, sy, "#070c09", 16, 14);
+    const rare = !reduced && Math.floor(time * 2) % 11 === 0;
+    if (rare) px(ctx, sx + 3, sy + 5, "#163024", 8, 1);
+    return;
+  }
+  px(ctx, x + 5, base - 53, "#f0d090", 18, 2);
+  px(ctx, sx, sy, "#1d6a38", 16, 14);
+  px(ctx, sx + 1, sy + 1, "#7dff9a", 14, 12);
+  const scan = reduced ? 4 : Math.floor(time * 8) % 12;
+  px(ctx, sx + 2, sy + 2 + scan, "#d8ffe0", 12, 1);
+  px(ctx, sx + 3, sy + 8, "#143820", 10, 1);
+  for (let gy = 0; gy < 8; gy++) {
+    for (let gx = -10; gx < 34; gx++) {
+      const fall = Math.hypot((gx - 12) / 18, gy / 6);
+      if (fall > 1) continue;
+      if (((gx + gy) & 1) === 0 && fall > 0.45) continue;
+      ctx.fillStyle = "rgba(110, 210, 130," + (0.16 * (1 - fall)).toFixed(3) + ")";
+      ctx.fillRect(x + gx, base + gy, 1, 1);
+    }
   }
 }
 
@@ -511,17 +536,21 @@ export function stepFire(fire, poke, reduced) {
     for (let x = 0; x < w; x++) {
       const src = heat[(y + 1) * w + x];
       const decay = fire.cool[y * w + x] + (fireRand(fire) > 0.5 ? 1 : 0) + (y < 12 ? 1 : 0);
-      const wind = fireRand(fire) < 0.33 ? -1 : fireRand(fire) > 0.67 ? 1 : 0;
+      const lean = fire.lean || 0;
+      const windRoll = fireRand(fire);
+      const wind = windRoll < 0.28 + lean * 0.12 ? -1 : windRoll > 0.72 + lean * 0.12 ? 1 : 0;
       const dx = Math.max(0, Math.min(w - 1, x + wind));
       heat[y * w + dx] = Math.max(0, src - decay);
     }
   }
-  const base = poke ? 48 : 36;
+  fire.lean = Math.sin((fire.phase = (fire.phase || 0) + 0.07)) ;
+  const base = poke ? 52 : 38;
   for (let x = 0; x < w; x++) {
-    const tongue = x === 7 || x === 12 || x === 16 || x === 20;
-    const inBed = x > 5 && x < w - 6;
-    heat[(h - 1) * w + x] = inBed ? Math.min(54, base + (tongue ? 8 : 0) + ((fireRand(fire) * 7) | 0)) : 0;
-    heat[(h - 2) * w + x] = inBed ? Math.min(50, heat[(h - 1) * w + x] - (tongue ? 1 : 4)) : 0;
+    const tongue = x === 8 || x === 12 || x === 16;
+    const inBed = x > 6 && x < w - 7;
+    heat[(h - 1) * w + x] = inBed ? Math.min(56, base + (tongue ? 6 : 0) + ((fireRand(fire) * 5) | 0)) : 0;
+    heat[(h - 2) * w + x] = inBed ? Math.min(52, heat[(h - 1) * w + x] - (tongue ? 0 : 3)) : 0;
+    if (poke && inBed) heat[(h - 4) * w + x] = Math.max(heat[(h - 4) * w + x], 28);
   }
   let sum = 0;
   for (let x = 4; x < w - 4; x++) sum += heat[(h - 3) * w + x];
@@ -586,39 +615,43 @@ export function drawFirepit(ctx, x, y) {
     px(ctx, x + dx + 1, y + dy, PAL.stoneHi, 2, 1);
     px(ctx, x + dx + 1, y + dy + sh - 1, "#8a5a38", sw - 2, 1);
   }
-  for (let i = 0; i < 18; i++) {
-    const y1 = y + 4 - Math.round(i * 0.28);
-    const y2 = y - 1 + Math.round(i * 0.22);
-    px(ctx, x - 11 + i, y1, i < 2 || i > 15 ? "#1c100c" : "#7a5234", 2, 2);
-    px(ctx, x - 9 + i, y2, i < 2 || i > 15 ? "#24140e" : "#5c3c28", 2, 2);
-  }
-  px(ctx, x - 12, y + 4, "#120c0a", 3, 2);
-  px(ctx, x + 9, y - 1, "#120c0a", 3, 2);
 }
 
 export function drawFlame(ctx, fire, x, y, time, poke, reduced) {
-  const pulse = reduced ? 0.55 : 0.45 + Math.sin(time * 1.6) * 0.12 + (poke ? 0.2 : 0);
-  px(ctx, x - 6, y + 1, pulse > 0.55 ? "#ff9a32" : "#c45a18", 12, 2);
-  px(ctx, x - 4, y, pulse > 0.62 ? "#ffe2a0" : "#ff7a22", 8, 1);
+  const pulse = reduced ? 0.55 : 0.42 + Math.sin(time * 1.5) * 0.1;
+  const embers = [
+    [-5, 2], [-3, 3], [-1, 2], [1, 3], [3, 2], [5, 3], [-4, 1], [0, 1], [4, 1], [-2, 4], [2, 4],
+  ];
+  for (const [dx, dy] of embers) {
+    const hot = pulse > 0.5 || ((dx + dy) & 1) === 0;
+    px(ctx, x + dx, y + dy, hot ? "#ff7a22" : "#c44a14");
+    if (hot && dy < 3) px(ctx, x + dx, y + dy - 1, "#ffb24a");
+  }
   const ox = Math.round(x - fire.w / 2);
-  const oy = Math.round(y - fire.h + 8);
+  const oy = Math.round(y + 3 - fire.h);
   for (let row = 0; row < fire.h; row++) {
     for (let col = 0; col < fire.w; col++) {
       const heat = fire.heat[row * fire.w + col];
-      if (heat < 8) continue;
-      const idx = Math.max(1, Math.min(FIRE_PAL.length - 1, (heat / 6) | 0));
-      px(ctx, ox + col, oy + row, FIRE_PAL[idx]);
+      if (heat < 10) continue;
+      const left = col > 0 ? fire.heat[row * fire.w + col - 1] : 0;
+      const right = col < fire.w - 1 ? fire.heat[row * fire.w + col + 1] : 0;
+      if (heat < 16 && left < 10 && right < 10) continue;
+      const height = (fire.h - 1 - row) / fire.h;
+      let colr = "#7a1c0c";
+      if (height < 0.28 && heat > 28) colr = heat > 40 ? "#fff1c0" : "#ffe2a0";
+      else if (height < 0.5) colr = heat > 30 ? "#ffb24a" : "#ff7a22";
+      else if (height < 0.74) colr = heat > 22 ? "#e04a14" : "#b02c10";
+      else colr = heat > 18 ? "#b02c10" : "#7a1c0c";
+      px(ctx, ox + col, oy + row, colr);
     }
   }
   if (!reduced) {
     for (const spark of fire.sparks) {
-      const sx = Math.round(ox + spark.x);
-      const sy = Math.round(oy + spark.y);
-      px(ctx, sx, sy, spark.life > 6 ? "#ffe2a0" : "#ff9a32");
+      px(ctx, Math.round(ox + spark.x), Math.round(oy + spark.y), spark.life > 6 ? "#ffe2a0" : "#ff9a32");
     }
     for (const puff of fire.smoke) {
       if (puff.life < 3) continue;
-      ctx.fillStyle = "rgba(150,146,140,0.35)";
+      ctx.fillStyle = "rgba(150,146,140,0.32)";
       ctx.fillRect(Math.round(ox + puff.x), Math.round(oy + puff.y), 1, 2);
     }
   }
