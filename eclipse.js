@@ -292,6 +292,7 @@
     state.dragging = true;
     state.dragOrigin = toNdc(event.clientX, event.clientY);
     state.holdTarget = 1;
+    document.body.style.userSelect = "none";
     canvas.setPointerCapture?.(event.pointerId);
   });
 
@@ -301,6 +302,7 @@
     const moved = Math.hypot(point.x - state.dragOrigin.x, point.y - state.dragOrigin.y);
     state.dragging = false;
     state.holdTarget = 0;
+    document.body.style.userSelect = "";
     if (moved < 0.03) state.flare = 1;
   });
 
