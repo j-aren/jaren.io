@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>jaren.io</title>
+    <link rel="stylesheet" href="styles.css" />
+    <link
+      rel="preload"
+      href="fonts/Newsreader.ttf"
+      as="font"
+      type="font/ttf"
+      crossorigin
+    />
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+
+    <header class="site-header">
+      <a class="mark" href="#home">jaren.io</a>
+      <nav class="site-nav" aria-label="Site">
+        <a href="#home">Home</a>
+        <a href="#projects">Projects</a>
+        <a href="#interests">Interests</a>
+      </nav>
+    </header>
+
+    <main id="main">
+      <section id="home" class="block" aria-labelledby="home-heading">
+        <h1 id="home-heading">jaren.io</h1>
+        <p class="owner" id="owner">Javi</p>
+        <p class="intro" id="intro"></p>
+        <p class="load-error" id="site-error" hidden></p>
+        <noscript>
+          <p class="load-error">This page needs JavaScript to load its content files.</p>
+        </noscript>
+      </section>
+
+      <section id="projects" class="block" aria-labelledby="projects-heading">
+        <h2 id="projects-heading">Projects</h2>
+        <div id="project-list"></div>
+        <p class="load-error" id="projects-error" hidden></p>
+      </section>
+
+      <section id="interests" class="block" aria-labelledby="interests-heading">
+        <h2 id="interests-heading">Interests</h2>
+        <ul class="interest-list" id="interest-list"></ul>
+        <p class="load-error" id="interests-error" hidden></p>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <p class="footer-owner" id="footer-owner">Javi</p>
+      <nav class="social" id="social" aria-label="Elsewhere"></nav>
+      <p class="load-error" id="links-error" hidden></p>
+    </footer>
+
+    <script src="app.js"></script>
+  </body>
+</html>

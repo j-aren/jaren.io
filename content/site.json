@@ -1,0 +1,9 @@
+{
+  "name": "jaren.io",
+  "owner": "Javi",
+  "intro": "[Placeholder] Intro text. A short paragraph about Javi will go here.",
+  "links": [
+    { "label": "X", "url": "https://x.com/j_aren" },
+    { "label": "GitHub", "url": "https://github.com/j-aren" }
+  ]
+}

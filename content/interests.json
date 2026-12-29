@@ -1,0 +1,18 @@
+{
+  "interests": [
+    { "name": "[Placeholder] Short interest" },
+    {
+      "name": "[Placeholder] Interest with a note",
+      "note": "[Placeholder] Short note."
+    },
+    {
+      "name": "[Placeholder] Longer interest name",
+      "note": "[Placeholder] A longer note that wraps, so an interest with extra text still sits cleanly in the list."
+    },
+    {
+      "name": "[Placeholder] Another interest",
+      "note": "[Placeholder] Medium note for this entry."
+    },
+    { "name": "[Placeholder] Last interest" }
+  ]
+}

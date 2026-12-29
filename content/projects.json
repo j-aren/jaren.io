@@ -1,0 +1,22 @@
+{
+  "projects": [
+    {
+      "name": "[Placeholder] Short project",
+      "description": "[Placeholder] One-line description.",
+      "status": "[Placeholder] Status"
+    },
+    {
+      "name": "[Placeholder] Project with a link",
+      "description": "[Placeholder] A slightly longer description that wraps onto a second line so the layout can be judged with more text.",
+      "status": "[Placeholder] Status",
+      "link": "https://example.com/placeholder-project"
+    },
+    {
+      "name": "[Placeholder] Longer project name that wraps across the column",
+      "description": "[Placeholder] A longer description. This entry includes both an optional link and an optional image, and the copy is long enough to show how a project block holds several lines without crowding the status or the title.",
+      "status": "[Placeholder] Status",
+      "link": "https://example.com/placeholder-project-with-image",
+      "image": "assets/placeholders/project.svg"
+    }
+  ]
+}
