@@ -1,5 +1,6 @@
 import {
   applyFirelight,
+  bakeLightMaps,
   drawBoard,
   drawEyes,
   drawFirepit,
@@ -8,79 +9,222 @@ import {
   drawGround,
   drawHero,
   drawMoon,
+  drawSign,
   drawSky,
   drawTower,
   drawWorkshop,
   makeCanvas,
 } from "./art.js";
 
-export function createWorld(portrait) {
-  const w = portrait ? 195 : 480;
-  const h = portrait ? 360 : 270;
-  const layout = portrait
-    ? {
-        horizon: 128,
-        clearing: { x: 98, y: 248, rx: 78, ry: 70 },
-        tower: { x: 16, base: 214 },
-        shop: { x: 128, base: 220 },
-        board: { x: 122, base: 300 },
-        fire: { x: 92, y: 252 },
-        spawn: { x: 78, y: 278 },
-        eyes: [
-          [12, 112],
-          [172, 118],
-        ],
+function clamp(v, lo, hi) {
+  return Math.max(lo, Math.min(hi, v));
+}
+
+function layoutFor(w, h) {
+  const portrait = h > w * 1.02;
+  const horizon = Math.round(clamp(h * (portrait ? 0.30 : 0.36), 78, h * 0.46));
+  const fireX = Math.round(w * 0.5);
+  const fireY = Math.round(clamp(h * (portrait ? 0.64 : 0.66), horizon + 70, h - 42));
+  const rx = Math.round(clamp(w * (portrait ? 0.30 : 0.18), 58, portrait ? 92 : 150));
+  const ry = Math.round(clamp(h * (portrait ? 0.13 : 0.15), 40, portrait ? 78 : 70));
+
+  const tower = {
+    x: Math.round(clamp(fireX - rx - (portrait ? 18 : 34), 8, w - 42)),
+    base: Math.round(clamp(fireY - (portrait ? 6 : 4), horizon + 96, h - 28)),
+  };
+  const shop = {
+    x: Math.round(clamp(fireX + rx - (portrait ? 18 : 10), 8, w - 58)),
+    base: Math.round(clamp(fireY + (portrait ? 8 : 4), horizon + 70, h - 28)),
+  };
+  const board = {
+    x: Math.round(clamp(portrait ? Math.max(fireX - 28, 58) : fireX + rx * 0.22, 8, w - 30)),
+    base: Math.round(clamp(fireY + (portrait ? ry * 0.55 : ry * 0.42), fireY + 20, h - 28)),
+  };
+
+  const fronts = {
+    projects: { x: tower.x + 15, y: tower.base + 8 },
+    interests: { x: shop.x + 34, y: shop.base + 8 },
+    intro: { x: board.x + 12, y: board.base + 10 },
+    fire: { x: fireX, y: fireY + 16 },
+  };
+
+  return {
+    portrait,
+    horizon,
+    clearing: { x: fireX, y: fireY + 4, rx, ry },
+    tower,
+    shop,
+    board,
+    fire: { x: fireX, y: fireY },
+    spawn: { x: fireX + (portrait ? 24 : -30), y: fireY + (portrait ? 28 : 26) },
+    fronts,
+    moon: {
+      x: Math.round(clamp(w * 0.16, 28, 90)),
+      y: Math.round(clamp(horizon * 0.42, 36, 64)),
+    },
+    eyes: [
+      [Math.round(clamp(w * 0.08, 14, 48)), horizon + 8],
+      [Math.round(clamp(w * 0.92, w - 48, w - 16)), horizon + 4],
+    ],
+    lightR: Math.round(clamp(Math.min(w, h) * 0.42, 96, 190)),
+  };
+}
+
+function stampEllipse(dirt, w, h, cx, cy, rx, ry) {
+  const x0 = Math.max(0, Math.floor(cx - rx - 2));
+  const x1 = Math.min(w - 1, Math.ceil(cx + rx + 2));
+  const y0 = Math.max(0, Math.floor(cy - ry - 2));
+  const y1 = Math.min(h - 1, Math.ceil(cy + ry + 2));
+  for (let y = y0; y <= y1; y++) {
+    for (let x = x0; x <= x1; x++) {
+      const dx = (x - cx) / rx;
+      const dy = (y - cy) / ry;
+      const wobble = (Math.sin(x * 0.21 + y * 0.13) + Math.sin(x * 0.07 - y * 0.17)) * 0.045;
+      if (dx * dx + dy * dy <= 1 + wobble) dirt[y * w + x] = 1;
+    }
+  }
+}
+
+function stampPath(dirt, w, h, ax, ay, bx, by, radius) {
+  const steps = Math.ceil(Math.hypot(bx - ax, by - ay)) + 1;
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    const cx = ax + (bx - ax) * t;
+    const cy = ay + (by - ay) * t;
+    const wobble = Math.sin(i * 0.35) * 0.6;
+    const r = radius + wobble;
+    const x0 = Math.max(0, Math.floor(cx - r - 1));
+    const x1 = Math.min(w - 1, Math.ceil(cx + r + 1));
+    const y0 = Math.max(0, Math.floor(cy - r - 1));
+    const y1 = Math.min(h - 1, Math.ceil(cy + r + 1));
+    for (let y = y0; y <= y1; y++) {
+      for (let x = x0; x <= x1; x++) {
+        if (Math.hypot(x - cx, y - cy) <= r) dirt[y * w + x] = 1;
       }
-    : {
-        horizon: 118,
-        clearing: { x: 240, y: 196, rx: 150, ry: 58 },
-        tower: { x: 78, base: 188 },
-        shop: { x: 352, base: 196 },
-        board: { x: 292, base: 236 },
-        fire: { x: 228, y: 198 },
-        spawn: { x: 206, y: 214 },
-        eyes: [
-          [22, 108],
-          [446, 102],
-        ],
-      };
+    }
+  }
+}
+
+function buildDirt(w, h, layout) {
+  const dirt = new Uint8Array(w * h);
+  const c = layout.clearing;
+  stampEllipse(dirt, w, h, c.x, c.y, c.rx, c.ry);
+  const pathR = Math.max(11, Math.round(Math.min(w, h) * 0.034));
+  stampPath(dirt, w, h, c.x - c.rx * 0.55, c.y + 4, layout.fronts.projects.x, layout.fronts.projects.y, pathR);
+  stampPath(dirt, w, h, c.x + c.rx * 0.5, c.y + 2, layout.fronts.interests.x, layout.fronts.interests.y, pathR);
+  stampPath(dirt, w, h, c.x, c.y, layout.fronts.intro.x, layout.fronts.intro.y, pathR);
+  stampEllipse(dirt, w, h, layout.fronts.projects.x, layout.fronts.projects.y, pathR + 2, pathR);
+  stampEllipse(dirt, w, h, layout.fronts.interests.x, layout.fronts.interests.y, pathR + 3, pathR);
+  stampEllipse(dirt, w, h, layout.fronts.intro.x, layout.fronts.intro.y, pathR + 2, pathR);
+  const wide = dirt.slice();
+  for (let y = 1; y < h - 1; y++) {
+    for (let x = 1; x < w - 1; x++) {
+      if (!dirt[y * w + x]) continue;
+      wide[y * w + x - 1] = 1;
+      wide[y * w + x + 1] = 1;
+      wide[(y - 1) * w + x] = 1;
+      wide[(y + 1) * w + x] = 1;
+    }
+  }
+  clearBehind(wide, w, h, layout.tower.x - 2, layout.tower.base, 34);
+  clearBehind(wide, w, h, layout.shop.x - 4, layout.shop.base, 58);
+  return wide;
+}
+
+function clearBehind(dirt, w, h, x, base, width) {
+  const x0 = Math.max(0, Math.floor(x));
+  const x1 = Math.min(w - 1, Math.ceil(x + width));
+  const y1 = Math.min(h - 1, Math.floor(base - 1));
+  for (let y = 0; y <= y1; y++) {
+    for (let xx = x0; xx <= x1; xx++) dirt[y * w + xx] = 0;
+  }
+}
+
+export function createWorld(w, h) {
+  w = Math.max(160, w | 0);
+  h = Math.max(140, h | 0);
+  const layout = layoutFor(w, h);
+  const dirt = buildDirt(w, h, layout);
 
   const bg = makeCanvas(w, h);
   const ctx = bg.getContext("2d");
   drawSky(ctx, w, h, layout.horizon);
-  drawMoon(ctx, portrait ? 54 : 72, portrait ? 46 : 38);
-  drawForest(ctx, w, layout.horizon, layout.horizon + 8);
-  drawGround(ctx, w, h, layout.horizon + 6, layout.clearing);
-  drawTower(ctx, layout.tower.x, layout.tower.base);
-  drawWorkshop(ctx, layout.shop.x, layout.shop.base);
+  drawForest(ctx, w, layout.horizon, layout.horizon + 10);
+  drawGround(ctx, w, h, layout.horizon + 8, dirt);
+  drawTower(ctx, layout.tower.x, layout.tower.base, layout.fire.x);
+  drawWorkshop(ctx, layout.shop.x, layout.shop.base, layout.fire.x);
   drawBoard(ctx, layout.board.x, layout.board.base);
   drawFirepit(ctx, layout.fire.x, layout.fire.y);
 
   const solids = [
-    { x: layout.tower.x, y: layout.tower.base - 78, w: 30, h: 78 },
-    { x: layout.shop.x, y: layout.shop.base - 52, w: 50, h: 52 },
-    { x: layout.board.x, y: layout.board.base - 26, w: 22, h: 26 },
-    { x: layout.fire.x - 12, y: layout.fire.y - 6, w: 26, h: 14 },
+    { x: layout.tower.x - 1, y: layout.tower.base - 88, w: 32, h: 90 },
+    { x: layout.shop.x - 6, y: layout.shop.base - 60, w: 62, h: 62 },
+    { x: layout.board.x, y: layout.board.base - 34, w: 24, h: 32 },
+    { x: layout.fire.x - 13, y: layout.fire.y - 6, w: 26, h: 16 },
   ];
 
-  return { w, h, layout, bg, solids, portrait };
+  const lights = [
+    { x: layout.fire.x, y: layout.fire.y - 6, r: layout.lightR + 18, s: 1 },
+    { x: layout.tower.x + 15, y: layout.tower.base - 46, r: 26, s: 0.55 },
+    { x: layout.shop.x + 16, y: layout.shop.base - 20, r: 28, s: 0.6 },
+  ];
+  const baked = bakeLightMaps(w, h, lights);
+  const world = { w, h, layout, bg, solids, dirt, portrait: layout.portrait, baked, lights };
+  if (!canStand(world, layout.spawn.x, layout.spawn.y)) {
+    const open = nearestOpen(world, layout.spawn.x, layout.spawn.y);
+    layout.spawn.x = open.x;
+    layout.spawn.y = open.y;
+  }
+  return world;
 }
 
-export function blocked(world, x, y) {
-  const { w, h, layout, solids } = world;
-  if (x < 16 || y < layout.horizon + 18 || x > w - 16 || y > h - 14) return true;
-  for (const box of solids) {
-    if (x > box.x - 4 && x < box.x + box.w + 4 && y > box.y + box.h - 10 && y < box.y + box.h + 6) {
-      return true;
-    }
+function onDirt(world, x, y) {
+  const ix = x | 0;
+  const iy = y | 0;
+  if (ix < 1 || iy < 1 || ix >= world.w - 1 || iy >= world.h - 1) return false;
+  return world.dirt[iy * world.w + ix] === 1;
+}
+
+function inSolid(world, x, y) {
+  for (const box of world.solids) {
+    if (x > box.x - 2 && x < box.x + box.w + 2 && y > box.y + 4 && y < box.y + box.h + 2) return true;
   }
   return false;
 }
 
+export function canStand(world, x, y) {
+  if (!onDirt(world, x, y)) return false;
+  if (!onDirt(world, x - 3, y) || !onDirt(world, x + 3, y)) return false;
+  if (inSolid(world, x, y)) return false;
+  return true;
+}
+
+export function blocked(world, x, y) {
+  return !canStand(world, x, y);
+}
+
+export function nearestOpen(world, x, y) {
+  let best = null;
+  let bestD = Infinity;
+  const step = 3;
+  for (let yy = 2; yy < world.h - 2; yy += step) {
+    for (let xx = 2; xx < world.w - 2; xx += step) {
+      if (!canStand(world, xx, yy)) continue;
+      const d = (xx - x) ** 2 + (yy - y) ** 2;
+      if (d < bestD) {
+        bestD = d;
+        best = { x: xx, y: yy };
+      }
+    }
+  }
+  return best || { x: world.layout.spawn.x, y: world.layout.spawn.y };
+}
+
 export function findPath(world, sx, sy, tx, ty) {
-  const cell = 6;
+  const cell = 4;
   const start = { x: Math.round(sx / cell), y: Math.round(sy / cell) };
-  const goal = nearestOpen(world, tx, ty, cell);
+  const goalPoint = canStand(world, tx, ty) ? { x: tx, y: ty } : nearestOpen(world, tx, ty);
+  const goal = { x: Math.round(goalPoint.x / cell), y: Math.round(goalPoint.y / cell) };
   const key = (p) => p.x + "," + p.y;
   const queue = [start];
   const came = new Map([[key(start), null]]);
@@ -88,73 +232,62 @@ export function findPath(world, sx, sy, tx, ty) {
     [1, 0], [-1, 0], [0, 1], [0, -1],
     [1, 1], [1, -1], [-1, 1], [-1, -1],
   ];
-  while (queue.length) {
+  let guard = 0;
+  const limit = Math.ceil(world.w / cell) * Math.ceil(world.h / cell) + 8;
+  while (queue.length && guard < limit) {
+    guard += 1;
     const cur = queue.shift();
     if (cur.x === goal.x && cur.y === goal.y) break;
     for (const [dx, dy] of dirs) {
       const next = { x: cur.x + dx, y: cur.y + dy };
       const id = key(next);
       if (came.has(id)) continue;
-      if (blocked(world, next.x * cell, next.y * cell)) continue;
+      if (!canStand(world, next.x * cell, next.y * cell)) continue;
       came.set(id, cur);
       queue.push(next);
     }
   }
-  if (!came.has(key(goal))) return [{ x: tx, y: ty }];
+  if (!came.has(key(goal))) return [goalPoint];
   const path = [];
   let cur = goal;
   while (cur) {
     path.push({ x: cur.x * cell, y: cur.y * cell });
     cur = came.get(key(cur));
   }
-  return path.reverse();
-}
-
-function nearestOpen(world, x, y, cell) {
-  let best = { x: Math.round(x / cell), y: Math.round(y / cell) };
-  let bestD = Infinity;
-  for (let yy = 0; yy < world.h; yy += cell) {
-    for (let xx = 0; xx < world.w; xx += cell) {
-      if (blocked(world, xx, yy)) continue;
-      const d = (xx - x) ** 2 + (yy - y) ** 2;
-      if (d < bestD) {
-        bestD = d;
-        best = { x: Math.round(xx / cell), y: Math.round(yy / cell) };
-      }
-    }
-  }
-  return best;
+  path.reverse();
+  path.push(goalPoint);
+  return path;
 }
 
 export function drawFrame(ctx, world, state) {
   const { w, h, layout } = world;
   ctx.drawImage(world.bg, 0, 0);
   const sprites = [
-    { y: layout.tower.base, draw: () => {} },
-    { y: state.player.y, draw: () => drawHero(ctx, state.player.x, state.player.y, state.player.face, state.player.frame, state.player.moving) },
+    { y: state.player.y, draw: () => drawHero(ctx, state.player.x, state.player.y, state.player.face, state.player.frame, state.player.moving, state.time) },
     { y: layout.board.base, draw: () => drawBoard(ctx, layout.board.x, layout.board.base) },
     { y: layout.fire.y + 8, draw: () => drawFlame(ctx, layout.fire.x, layout.fire.y, state.time, state.poke > 0) },
   ];
   sprites.sort((a, b) => a.y - b.y);
   for (const sprite of sprites) sprite.draw();
 
-  const lights = [
-    { x: layout.fire.x, y: layout.fire.y - 4, r: state.poke > 0 ? 92 : 74, s: 1 },
-    { x: layout.tower.x + 15, y: layout.tower.base - 46, r: 28, s: 0.7 },
-    { x: layout.shop.x + 16, y: layout.shop.base - 20, r: 30, s: 0.75 },
-  ];
-  applyFirelight(ctx, w, h, lights, state.time, state.reduced);
+  applyFirelight(ctx, world.baked, state.time, state.reduced);
+  drawMoon(ctx, layout.moon.x, layout.moon.y);
 
-  const watch = Math.hypot(state.player.x - layout.eyes[0][0], state.player.y - layout.eyes[0][1]) < 70
-    || Math.hypot(state.player.x - layout.eyes[1][0], state.player.y - layout.eyes[1][1]) < 70;
+  drawSign(ctx, layout.tower.x + 15, Math.max(4, layout.tower.base - 104), "Projects");
+  drawSign(ctx, layout.shop.x + 25, Math.max(4, layout.shop.base - 74), "Interests");
+  drawSign(ctx, layout.board.x + 12, Math.max(4, layout.board.base - 54), "Intro");
+
+  const edge = layout.clearing;
+  const watch = Math.hypot(state.player.x - edge.x, state.player.y - edge.y) < Math.max(edge.rx, edge.ry) + 8
+    && (Math.abs(state.player.x - layout.eyes[0][0]) < w * 0.42 || Math.abs(state.player.x - layout.eyes[1][0]) < w * 0.42);
   drawEyes(ctx, layout.eyes, state.reduced ? 0 : state.time, watch);
 
   if (!state.reduced) {
-    for (let i = 0; i < 10; i++) {
-      const fx = layout.clearing.x - 60 + ((i * 19) % 120) + Math.sin(state.time * 0.7 + i) * 6;
-      const fy = layout.clearing.y - 20 + ((i * 13) % 40) + Math.cos(state.time + i) * 4;
-      if (Math.sin(state.time * 2 + i) > 0.1) {
-        ctx.fillStyle = "rgba(226,242,140,0.85)";
+    for (let i = 0; i < 12; i++) {
+      const fx = layout.clearing.x - 50 + ((i * 17) % 100) + Math.sin(state.time * 0.7 + i) * 6;
+      const fy = layout.clearing.y - 16 + ((i * 11) % 36) + Math.cos(state.time + i) * 4;
+      if (Math.sin(state.time * 2 + i) > 0.15) {
+        ctx.fillStyle = "rgba(226,242,140,0.8)";
         ctx.fillRect(fx | 0, fy | 0, 1, 1);
       }
     }

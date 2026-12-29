@@ -19,21 +19,26 @@
 
 html, body {
   margin: 0;
-  min-height: 100%;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
   background: var(--ink);
   color: var(--bone);
   font-family: "Pixelify Sans", monospace;
+  font-size: clamp(16px, 0.55vw + 12px, 28px);
 }
 
 .stage {
   position: fixed;
   inset: 0;
-  display: grid;
-  place-items: center;
+  overflow: hidden;
   background: var(--ink);
 }
 
 canvas {
+  position: absolute;
+  left: 0;
+  top: 0;
   display: block;
   image-rendering: pixelated;
   image-rendering: crisp-edges;
@@ -46,20 +51,20 @@ canvas {
 }
 
 .hud {
-  top: 12px;
+  top: 10px;
   left: 12px;
   right: 12px;
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: 8px 14px;
   align-items: center;
   justify-content: space-between;
 }
 
-.brand { margin: 0; }
+.brand { margin: 0; white-space: nowrap; }
 .brand span { color: var(--muted); margin-left: 0.4rem; }
 
-nav { display: flex; flex-wrap: wrap; gap: 8px; }
+nav { display: flex; flex-wrap: nowrap; gap: 8px; }
 
 a, button {
   color: var(--bone);
@@ -81,6 +86,7 @@ a, button {
   bottom: 10px;
   margin: 0;
   color: var(--muted);
+  text-shadow: 0 1px 0 #07080d;
 }
 
 .prompt {
@@ -97,8 +103,8 @@ a, button {
   left: 50%;
   bottom: 18px;
   transform: translateX(-50%);
-  width: min(540px, calc(100vw - 24px));
-  max-height: min(70vh, 520px);
+  width: min(640px, calc(100vw - 24px));
+  max-height: min(70vh, 560px);
   display: flex;
   flex-direction: column;
   background: var(--panel);
@@ -154,6 +160,8 @@ html.no-canvas .stage,
 html.no-canvas .hint,
 html.no-canvas .prompt { display: none; }
 
+html.no-canvas body { overflow: auto; }
+
 html.no-canvas .fallback {
   position: relative;
   width: auto;
@@ -186,10 +194,28 @@ html.no-canvas .fallback {
   color: #ffd089;
 }
 
-@media (max-width: 700px) {
-  .hud { top: 8px; left: 8px; right: 8px; }
-  .hint { font-size: 0.95rem; }
+@media (max-width: 720px) {
+  html, body { font-size: 14px; }
+  .hud {
+    top: 6px;
+    left: 6px;
+    right: 6px;
+    gap: 4px;
+  }
+  .hud nav { gap: 4px; }
+  .hud a, .social a {
+    min-height: 36px;
+    padding: 4px 6px;
+    border-width: 1px;
+  }
+  .brand span { display: none; }
+  .hint { font-size: 14px; left: 8px; bottom: 8px; }
   .dialog { bottom: 10px; max-height: 62vh; }
+}
+
+@media (max-width: 380px) {
+  .hud a, .social a { padding: 4px 5px; }
+  .brand { font-size: 13px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

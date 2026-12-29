@@ -1,5 +1,5 @@
 import { loadContent, isHttpUrl, isLocalPath } from "./content.js";
-import { blocked, createWorld, drawFrame, findPath } from "./world.js";
+import { canStand, createWorld, drawFrame, findPath, nearestOpen } from "./world.js";
 
 const canvas = document.getElementById("scene");
 const ctx = canvas.getContext("2d");
@@ -9,14 +9,17 @@ const dialog = document.getElementById("dialog");
 const dialogTitle = document.getElementById("dialog-title");
 const dialogBody = document.getElementById("dialog-body");
 const dialogClose = document.getElementById("dialog-close");
+const hintEl = document.querySelector(".hint");
 
 const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+const coarse = window.matchMedia("(pointer: coarse)").matches;
 const keys = new Set();
 const state = {
   time: 0,
   reduced,
   poke: 0,
   path: [],
+  pending: null,
   player: { x: 0, y: 0, vx: 0, vy: 0, face: "down", frame: 0, moving: false },
 };
 
@@ -27,42 +30,65 @@ let running = true;
 let last = performance.now();
 let frames = 0;
 let fpsStamp = performance.now();
-window.jarenCampfire = { fps: 0, player: state.player };
+let pixel = 2;
+window.jarenCampfire = { fps: 0, player: state.player, world: null, pixel: 2 };
 
-function portrait() {
-  return window.innerHeight > window.innerWidth * 1.05;
+function choosePixel() {
+  const cssW = window.innerWidth;
+  const cssH = window.innerHeight;
+  const dpr = window.devicePixelRatio || 1;
+  let cssScale = 2;
+  for (let scale = 6; scale >= 2; scale--) {
+    if (cssW / scale >= 168 && cssH / scale >= 228) {
+      cssScale = scale;
+      break;
+    }
+  }
+  if (cssW / cssScale < 168) cssScale = 1;
+  return Math.max(1, Math.round(cssScale * dpr));
 }
 
 function resize() {
-  world = createWorld(portrait());
+  if (!ctx) return;
+  const dpr = window.devicePixelRatio || 1;
+  pixel = choosePixel();
+  const worldW = Math.max(168, Math.ceil((window.innerWidth * dpr) / pixel));
+  const worldH = Math.max(200, Math.ceil((window.innerHeight * dpr) / pixel));
+  const prev = world;
+  world = createWorld(worldW, worldH);
   canvas.width = world.w;
   canvas.height = world.h;
-  const scale = Math.max(1, Math.floor(Math.min(window.innerWidth / world.w, window.innerHeight / world.h)));
-  canvas.style.width = world.w * scale + "px";
-  canvas.style.height = world.h * scale + "px";
-  if (!state.player.x) {
-    state.player.x = world.layout.spawn.x;
-    state.player.y = world.layout.spawn.y;
-  } else if (blocked(world, state.player.x, state.player.y)) {
-    state.player.x = world.layout.spawn.x;
-    state.player.y = world.layout.spawn.y;
+  canvas.style.width = (world.w * pixel) / dpr + "px";
+  canvas.style.height = (world.h * pixel) / dpr + "px";
+  ctx.imageSmoothingEnabled = false;
+
+  const player = state.player;
+  if (!player.x || !prev) {
+    player.x = world.layout.spawn.x;
+    player.y = world.layout.spawn.y;
+  } else if (!canStand(world, player.x, player.y)) {
+    const open = nearestOpen(world, player.x, player.y);
+    player.x = open.x;
+    player.y = open.y;
   }
-  if (ctx) ctx.imageSmoothingEnabled = false;
+  state.path = [];
+  window.jarenCampfire.world = world;
+  window.jarenCampfire.pixel = pixel;
 }
 
 function landmarks() {
-  const L = world.layout;
+  const F = world.layout.fronts;
   return [
-    { id: "projects", x: L.tower.x + 15, y: L.tower.base - 4, label: "Open" },
-    { id: "interests", x: L.shop.x + 34, y: L.shop.base - 2, label: "Open" },
-    { id: "intro", x: L.board.x + 11, y: L.board.base - 2, label: "Read" },
-    { id: "fire", x: L.fire.x, y: L.fire.y + 12, label: "Poke" },
+    { id: "projects", x: F.projects.x, y: F.projects.y, label: "Open" },
+    { id: "interests", x: F.interests.x, y: F.interests.y, label: "Open" },
+    { id: "intro", x: F.intro.x, y: F.intro.y, label: "Read" },
+    { id: "fire", x: F.fire.x, y: F.fire.y, label: "Poke" },
   ];
 }
 
 function nearestLandmark() {
   let best = null;
-  let bestD = 28;
+  let bestD = 26;
   for (const mark of landmarks()) {
     const d = Math.hypot(state.player.x - mark.x, state.player.y - mark.y);
     if (d < bestD) {
@@ -90,8 +116,41 @@ function screenToWorld(clientX, clientY) {
   };
 }
 
-function walkTo(x, y) {
-  state.path = findPath(world, state.player.x, state.player.y, x, y);
+function hitBuilding(point) {
+  const L = world.layout;
+  const boxes = [
+    { id: "projects", x: L.tower.x - 6, y: L.tower.base - 110, w: 44, h: 118 },
+    { id: "interests", x: L.shop.x - 10, y: L.shop.base - 80, w: 70, h: 88 },
+    { id: "intro", x: L.board.x - 4, y: L.board.base - 54, w: 32, h: 62 },
+  ];
+  for (const box of boxes) {
+    if (point.x >= box.x && point.x <= box.x + box.w && point.y >= box.y && point.y <= box.y + box.h) {
+      return box.id;
+    }
+  }
+  return null;
+}
+
+function walkTo(x, y, pending) {
+  const goal = canStand(world, x, y) ? { x, y } : nearestOpen(world, x, y);
+  state.path = findPath(world, state.player.x, state.player.y, goal.x, goal.y);
+  state.pending = pending || null;
+}
+
+function arrivePending() {
+  if (!state.pending) return;
+  const mark = landmarks().find((item) => item.id === state.pending);
+  if (!mark) {
+    state.pending = null;
+    return;
+  }
+  if (Math.hypot(state.player.x - mark.x, state.player.y - mark.y) < 16) {
+    const id = state.pending;
+    state.pending = null;
+    state.path = [];
+    if (id === "fire") state.poke = 0.8;
+    else openPanel(id, true);
+  }
 }
 
 function openPanel(id, push) {
@@ -194,12 +253,13 @@ function showLoadError(message) {
 
 function tick(now) {
   if (!running || !world || !ctx) return;
-  const dt = Math.min(0.05, (now - last) / 1000);
+  const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
   if (!document.hidden) {
     state.time += dt;
     if (state.poke > 0) state.poke -= dt;
     step(dt);
+    arrivePending();
     if (ctx) drawFrame(ctx, world, state);
     setPrompt(nearestLandmark());
     frames += 1;
@@ -210,6 +270,39 @@ function tick(now) {
     }
   }
   requestAnimationFrame(tick);
+}
+
+function slideTo(nx, ny) {
+  const player = state.player;
+  if (canStand(world, nx, ny)) {
+    player.x = nx;
+    player.y = ny;
+    return;
+  }
+  if (canStand(world, nx, player.y)) {
+    player.x = nx;
+    player.vy *= 0.35;
+    return;
+  }
+  if (canStand(world, player.x, ny)) {
+    player.y = ny;
+    player.vx *= 0.35;
+    return;
+  }
+  const sx = nx - player.x;
+  const sy = ny - player.y;
+  for (const part of [0.5, 0.25]) {
+    if (canStand(world, player.x + sx * part, player.y)) {
+      player.x += sx * part;
+      return;
+    }
+    if (canStand(world, player.x, player.y + sy * part)) {
+      player.y += sy * part;
+      return;
+    }
+  }
+  player.vx *= 0.2;
+  player.vy *= 0.2;
 }
 
 function step(dt) {
@@ -225,37 +318,33 @@ function step(dt) {
   let wishY = 0;
   if (ax || ay) {
     state.path = [];
+    state.pending = null;
     const len = Math.hypot(ax, ay);
-    wishX = (ax / len) * 58;
-    wishY = (ay / len) * 58;
+    wishX = (ax / len) * 62;
+    wishY = (ay / len) * 62;
   } else if (state.path.length) {
     const target = state.path[0];
     const dx = target.x - player.x;
     const dy = target.y - player.y;
     const dist = Math.hypot(dx, dy);
-    if (dist < 2) state.path.shift();
+    if (dist < 2.2) state.path.shift();
     else {
-      wishX = (dx / dist) * 58;
-      wishY = (dy / dist) * 58;
+      wishX = (dx / dist) * 62;
+      wishY = (dy / dist) * 62;
     }
   }
 
-  const blend = Math.min(1, 8 * dt);
+  const blend = Math.min(1, 10 * dt);
   player.vx += (wishX - player.vx) * blend;
   player.vy += (wishY - player.vy) * blend;
-  const max = 58;
+  const max = 62;
   const speed = Math.hypot(player.vx, player.vy);
   if (speed > max) {
     player.vx = (player.vx / speed) * max;
     player.vy = (player.vy / speed) * max;
   }
 
-  const nx = player.x + player.vx * dt;
-  const ny = player.y + player.vy * dt;
-  if (!blocked(world, nx, player.y)) player.x = nx;
-  else player.vx = 0;
-  if (!blocked(world, player.x, ny)) player.y = ny;
-  else player.vy = 0;
+  slideTo(player.x + player.vx * dt, player.y + player.vy * dt);
 
   player.moving = Math.hypot(player.vx, player.vy) > 4;
   if (player.moving) {
@@ -268,13 +357,20 @@ function step(dt) {
 
 canvas.addEventListener("pointerdown", (event) => {
   if (!world) return;
+  canvas.focus();
   const point = screenToWorld(event.clientX, event.clientY);
   const fire = world.layout.fire;
-  if (Math.hypot(point.x - fire.x, point.y - fire.y) < 14) {
-    state.poke = 0.8;
+  if (Math.hypot(point.x - fire.x, point.y - fire.y) < 16) {
+    walkTo(world.layout.fronts.fire.x, world.layout.fronts.fire.y, "fire");
     return;
   }
-  walkTo(point.x, point.y);
+  const building = hitBuilding(point);
+  if (building) {
+    const front = world.layout.fronts[building];
+    walkTo(front.x, front.y, building);
+    return;
+  }
+  walkTo(point.x, point.y, null);
 });
 
 window.addEventListener("keydown", (event) => {
@@ -324,13 +420,23 @@ window.addEventListener("popstate", () => {
   else closePanel(true);
 });
 
-window.addEventListener("resize", resize);
+window.addEventListener("resize", () => {
+  resize();
+  setHint();
+});
 document.addEventListener("visibilitychange", () => {
   last = performance.now();
 });
 
+function setHint() {
+  if (!hintEl) return;
+  const touch = coarse || window.innerWidth <= 720;
+  hintEl.textContent = touch ? "Tap to walk" : "WASD / arrows · click to walk";
+}
+
 async function boot() {
   document.documentElement.classList.add("js");
+  setHint();
   if (ctx) resize();
   else document.documentElement.classList.add("no-canvas");
   try {
