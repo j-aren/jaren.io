@@ -367,6 +367,9 @@ function coveredByScene(layout, x, y) {
 export function drawMoonReflection(ctx, layout, time, reduced) {
   const moon = layout.moon;
   let top = layout.portrait ? layout.waterTop + 10 : layout.horizon + 40;
+  if (layout.portrait && layout.signs && layout.signs.intro) {
+    top = Math.max(top, layout.signs.intro.y + 18);
+  }
   while (top < layout.h - 30 && !inWater(layout, moon.x, top)) top += 1;
   const rows = 24;
   for (let row = 0; row < rows; row++) {
@@ -591,8 +594,19 @@ export function drawHouseSmoke(ctx, house, time, reduced) {
   }
 }
 
-const FIRE_W = 32;
-const FIRE_H = 80;
+const FIRE_W = 26;
+const FIRE_H = 42;
+const FIRE_PAL = [
+  null,
+  "#4a140c",
+  "#7a1c0c",
+  "#b02c10",
+  "#e04a14",
+  "#ff7a22",
+  "#ffb24a",
+  "#ffe2a0",
+  "#fff6d2",
+];
 
 export function createFire() {
   const fire = {
@@ -618,40 +632,29 @@ function fireRand(fire) {
 
 export function stepFire(fire, poke, reduced) {
   const { w, h, heat } = fire;
-  fire.pokeBoost = poke ? 1 : 0;
   if (reduced) {
     fire.strength += (0.7 - fire.strength) * 0.08;
     return;
   }
-  const next = new Uint8Array(w);
-  for (let y = h - 2; y >= 0; y--) {
-    next.fill(0);
+  for (let y = 0; y < h - 1; y++) {
     for (let x = 0; x < w; x++) {
       const src = heat[(y + 1) * w + x];
-      const headroom = y < 28 ? Math.floor((28 - y) / 4) : 0;
-      const decay = fire.cool[y * w + x] + (fireRand(fire) > 0.58 ? 1 : 0) + headroom + (y < 14 ? 2 : 0) - (fire.pokeBoost && y > 18 ? 1 : 0);
+      const decay = fire.cool[y * w + x] + (fireRand(fire) > 0.5 ? 1 : 0) + (y < 12 ? 1 : 0);
       const lean = fire.lean || 0;
       const windRoll = fireRand(fire);
-      let wind = 0;
-      if (windRoll < 0.18 + lean * 0.08) wind = -1;
-      else if (windRoll > 0.82 + lean * 0.08) wind = 1;
-      const dest = x + wind;
-      if (dest < 1 || dest > w - 2) next[x] = Math.max(next[x], Math.max(0, src - decay - 1));
-      else next[dest] = Math.max(next[dest], Math.max(0, src - decay));
+      const wind = windRoll < 0.28 + lean * 0.12 ? -1 : windRoll > 0.72 + lean * 0.12 ? 1 : 0;
+      const dx = Math.max(0, Math.min(w - 1, x + wind));
+      heat[y * w + dx] = Math.max(0, src - decay);
     }
-    heat.set(next, y * w);
   }
-  fire.lean = Math.sin((fire.phase = (fire.phase || 0) + 0.11));
-  const base = poke ? 64 : 38;
+  fire.lean = Math.sin((fire.phase = (fire.phase || 0) + 0.07)) ;
+  const base = poke ? 52 : 38;
   for (let x = 0; x < w; x++) {
-    const tongue = x === 11 || x === 16 || x === 21;
+    const tongue = x === 8 || x === 12 || x === 16;
     const inBed = x > 6 && x < w - 7;
-    heat[(h - 1) * w + x] = inBed ? Math.min(66, base + (tongue ? 3 : 0) + ((fireRand(fire) * 2) | 0)) : 0;
-    heat[(h - 2) * w + x] = inBed ? Math.min(62, heat[(h - 1) * w + x] - (tongue ? 0 : 2)) : 0;
-    if (poke && inBed) {
-      heat[(h - 6) * w + x] = Math.max(heat[(h - 6) * w + x], 50);
-      heat[(h - 14) * w + x] = Math.max(heat[(h - 14) * w + x], 36);
-    }
+    heat[(h - 1) * w + x] = inBed ? Math.min(56, base + (tongue ? 6 : 0) + ((fireRand(fire) * 5) | 0)) : 0;
+    heat[(h - 2) * w + x] = inBed ? Math.min(52, heat[(h - 1) * w + x] - (tongue ? 0 : 3)) : 0;
+    if (poke && inBed) heat[(h - 4) * w + x] = Math.max(heat[(h - 4) * w + x], 28);
   }
   let sum = 0;
   for (let x = 4; x < w - 4; x++) sum += heat[(h - 3) * w + x];
@@ -718,79 +721,47 @@ export function drawFirepit(ctx, x, y) {
   }
 }
 
-function flameWave(x, y, t) {
-  return Math.sin(x * 0.55 + y * 0.35 + t * 3.1) * 0.55 + Math.sin(x * 0.21 - y * 0.48 - t * 2.2) * 0.45;
-}
-
 export function drawFlame(ctx, fire, x, y, time, poke, reduced) {
-  const t = reduced ? 0 : time;
-  const target = poke ? 1 : 0;
-  fire.flare = (fire.flare || 0) + (target - (fire.flare || 0)) * (reduced ? 1 : 0.16);
-  const flare = fire.flare || 0;
-  const baseW = 24 + Math.round(flare * 10);
-  const flameH = Math.round(34 + flare * 24);
-  const pulse = reduced ? 0.55 : 0.42 + Math.sin(t * 1.5) * 0.1;
+  const pulse = reduced ? 0.55 : 0.42 + Math.sin(time * 1.5) * 0.1;
   const embers = [
-    [-6, 2], [-4, 3], [-2, 2], [0, 3], [2, 2], [4, 3], [6, 2], [-5, 1], [-1, 1], [3, 1], [5, 1],
+    [-5, 2], [-3, 3], [-1, 2], [1, 3], [3, 2], [5, 3], [-4, 1], [0, 1], [4, 1], [-2, 4], [2, 4],
   ];
   for (const [dx, dy] of embers) {
     const hot = pulse > 0.5 || ((dx + dy) & 1) === 0;
     px(ctx, x + dx, y + dy, hot ? "#ff7a22" : "#c44a14");
     if (hot && dy < 3) px(ctx, x + dx, y + dy - 1, "#ffb24a");
   }
-  for (let i = 0; i < 16; i++) {
-    px(ctx, x - 10 + i, y + 3 - Math.round(i * 0.22), i < 2 || i > 13 ? "#1a100c" : "#8a5a38", 2, 2);
-    px(ctx, x - 8 + i, y + Math.round(i * 0.16), i < 2 || i > 13 ? "#24140e" : "#6a4630", 2, 2);
-  }
-  for (let row = 0; row < flameH; row++) {
-    const rise = row / Math.max(1, flameH - 1);
-    let half = baseW * 0.48;
-    if (rise < 0.2) half = baseW * 0.48;
-    else if (rise < 0.46) half = baseW * 0.58;
-    else half = baseW * 0.58 * Math.max(0.22, 1 - (rise - 0.46) / 0.62);
-    const sway = reduced ? 0 : Math.sin(t * 2.1 + rise * 2.4) * (0.25 + rise * 0.8);
-    const cx = x + sway;
-    const yy = y + 1 - row;
-    const span = Math.max(2, Math.round(half));
-    for (let dx = -span - 2; dx <= span + 2; dx++) {
-      const n = flameWave(dx, row, t);
-      const wobble = rise < 0.5 ? Math.max(-0.4, n) * 1.2 : n * 1.1;
-      const edgeLimit = span + wobble;
-      if (Math.abs(dx) > edgeLimit) continue;
-      const edge = Math.abs(dx) / Math.max(1, edgeLimit);
-      if (rise >= 0.9) {
-        const tongues = [
-          { x: Math.sin(t * 3.1) * 0.6, w: 2.6, tip: 1 },
-          { x: -2.8 + Math.sin(t * 2.4 + 1.2) * 0.8, w: 1.5, tip: 0.96 + Math.sin(t * 2.6) * 0.03 },
-          { x: 2.7 + Math.sin(t * 2.7 + 0.4) * 0.8, w: 1.5, tip: 0.97 + Math.cos(t * 2.3) * 0.02 },
-        ];
-        let near = false;
-        for (const tongue of tongues) {
-          if (rise <= tongue.tip && Math.abs(dx - tongue.x) <= tongue.w) near = true;
-        }
-        if (!near) continue;
-      }
-      let col = "#7a1c0c";
-      if (rise < 0.34 && edge < 0.36) col = edge < 0.16 ? "#fff1c0" : "#ffe2a0";
-      else if (rise < 0.52 && edge < 0.6) col = "#ffb24a";
-      else if (rise < 0.74 && edge < 0.78) col = "#ff7a22";
-      else if (edge < 0.55 && rise < 0.88) col = "#e04a14";
-      else col = rise > 0.7 || edge > 0.75 ? "#7a1c0c" : "#b02c10";
-      px(ctx, Math.round(cx + dx), yy, col);
+  const ox = Math.round(x - fire.w / 2);
+  const oy = Math.round(y + 3 - fire.h);
+  for (let row = 0; row < fire.h; row++) {
+    for (let col = 0; col < fire.w; col++) {
+      const heat = fire.heat[row * fire.w + col];
+      if (heat < 10) continue;
+      const left = col > 0 ? fire.heat[row * fire.w + col - 1] : 0;
+      const right = col < fire.w - 1 ? fire.heat[row * fire.w + col + 1] : 0;
+      if (heat < 16 && left < 10 && right < 10) continue;
+      const height = (fire.h - 1 - row) / fire.h;
+      let colr = "#7a1c0c";
+      if (height < 0.28 && heat > 28) colr = heat > 40 ? "#fff1c0" : "#ffe2a0";
+      else if (height < 0.5) colr = heat > 30 ? "#ffb24a" : "#ff7a22";
+      else if (height < 0.74) colr = heat > 22 ? "#e04a14" : "#b02c10";
+      else colr = heat > 18 ? "#b02c10" : "#7a1c0c";
+      px(ctx, ox + col, oy + row, colr);
     }
   }
   if (!reduced) {
-    for (let i = 0; i < 4; i++) {
-      const lick = Math.sin(t * 3.1 + i * 1.7);
-      if (lick < 0.15) continue;
-      const lx = Math.round(x - 6 + i * 4 + lick * 1.4);
-      const ly = y - flameH + 1 - Math.round((lick + 1) * 1.5) - (i & 1);
-      px(ctx, lx, ly, lick > 0.7 ? "#ff7a22" : "#e04a14");
-      if (lick > 0.55) px(ctx, lx, ly + 1, "#b02c10");
-    }
     for (const spark of fire.sparks) {
-      px(ctx, Math.round(x - fire.w / 2 + spark.x), Math.round(y + 3 - fire.h + spark.y), spark.life > 6 ? "#ffe2a0" : "#ff9a32");
+      px(ctx, Math.round(ox + spark.x), Math.round(oy + spark.y), spark.life > 6 ? "#ffe2a0" : "#ff9a32");
     }
+    for (const puff of fire.smoke) {
+      if (puff.life < 3) continue;
+      ctx.fillStyle = "rgba(150,146,140,0.32)";
+      ctx.fillRect(Math.round(ox + puff.x), Math.round(oy + puff.y), 1, 2);
+    }
+  }
+  for (let i = 0; i < 16; i++) {
+    px(ctx, x - 10 + i, y + 3 - Math.round(i * 0.22), i < 2 || i > 13 ? "#1a100c" : "#8a5a38", 2, 2);
+    px(ctx, x - 8 + i, y + Math.round(i * 0.16), i < 2 || i > 13 ? "#24140e" : "#6a4630", 2, 2);
   }
 }
 

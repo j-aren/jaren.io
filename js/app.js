@@ -599,7 +599,7 @@ document.addEventListener("visibilitychange", () => {
 });
 
 function pokeFire() {
-  state.poke = 1.05;
+  state.poke = 0.8;
   sound.poke();
 }
 
