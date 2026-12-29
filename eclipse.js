@@ -57,7 +57,7 @@
       float v = 0.0;
       float a = 0.5;
       for (int i = 0; i < 5; i++) {
-        if (float(i) >= 3.0 + u_quality * 2.0) break;
+        if (float(i) >= 2.0 + u_quality) break;
         v += a * noise(p);
         p = p * 2.03 + vec2(1.7, 9.2);
         a *= 0.5;
@@ -76,20 +76,21 @@
       float angle = atan(p.y, p.x);
 
       float n = fbm(vec2(angle * 2.4, u_time * 0.045) + u_pull * 1.6);
-      float n2 = fbm(vec2(angle * 5.5 - u_time * 0.03, dist * 3.0));
-      float uneven = (n - 0.5) * 0.016 + (n2 - 0.5) * 0.006;
+      float n2 = noise(vec2(angle * 5.5 - u_time * 0.03, dist * 3.0));
+      float uneven = (n - 0.5) * 0.028 + (n2 - 0.5) * 0.01;
       float d = dist - radius - uneven;
-      float hot = exp(-pow(d / 0.0045, 2.0));
-      float bloom = exp(-pow(d / 0.028, 2.0));
-      float corona = (hot * 1.15 + bloom * 0.42) * (0.35 + 0.65 * n);
-      corona *= u_intro * (1.0 - u_scroll * 0.72);
+      float hot = exp(-pow(d / 0.0038, 2.0));
+      float bloom = exp(-pow(d / 0.022, 2.0));
+      float corona = (hot * 1.25 + bloom * 0.38) * (0.18 + 0.82 * n * n2);
+      corona *= u_intro * (1.0 - u_scroll * 0.86);
       corona += u_flare * (hot + bloom * 0.5) * (0.45 + 0.55 * n2);
 
       vec2 smokeUv = p * 2.8 + vec2(u_time * 0.025, -u_time * 0.018);
       smokeUv += (u_pointer - u_center) * 0.35 + u_pull * 1.1;
       float smoke = fbm(smokeUv + vec2(n, n2));
       float smokeMask = smoothstep(radius + 0.28, radius + 0.01, dist) * smoothstep(radius - 0.05, radius + 0.03, dist);
-      smoke = smoothstep(0.38, 0.72, smoke) * smokeMask * u_intro * (1.0 - u_scroll * 0.5);
+      smoke = smoothstep(0.32, 0.68, smoke) * smokeMask * u_intro * (1.0 - u_scroll * 0.55);
+      smoke *= 1.35;
       smoke += u_hold * smokeMask * 0.22;
 
       float disc = 1.0 - smoothstep(radius - 0.012, radius + 0.002, dist);
@@ -164,7 +165,7 @@
     holdTarget: 0,
     intro: reduced ? 1 : 0,
     flare: 0,
-    quality: 1,
+    quality: 0.4,
     scroll: 0,
     running: true,
     visible: true,
@@ -175,9 +176,10 @@
   };
 
   function resize() {
-    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
-    const width = Math.floor(window.innerWidth * dpr);
-    const height = Math.floor(window.innerHeight * dpr);
+    const maxEdge = state.quality < 0.5 ? 640 : 900;
+    const scale = Math.min(1, maxEdge / Math.max(window.innerWidth, window.innerHeight));
+    const width = Math.max(1, Math.floor(window.innerWidth * scale));
+    const height = Math.max(1, Math.floor(window.innerHeight * scale));
     if (canvas.width !== width || canvas.height !== height) {
       canvas.width = width;
       canvas.height = height;
@@ -212,7 +214,7 @@
     const wide = window.innerWidth >= 860;
     const cx = wide ? 0.28 + state.scroll * 0.18 : 0.0;
     const cy = wide ? 0.06 - state.scroll * 0.55 : 0.16 - state.scroll * 0.7;
-    const radius = (wide ? 0.36 : 0.4) * (1.0 - state.scroll * 0.38);
+    const radius = (wide ? 0.4 : 0.42) * (1.0 - state.scroll * 0.55);
     gl.uniform2f(uniforms.center, cx, cy);
     gl.uniform1f(uniforms.radius, radius);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
@@ -246,15 +248,19 @@
       }
     }
 
-    const maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
-    state.scroll = Math.min(1, window.scrollY / maxScroll);
+    const projects = document.getElementById("projects");
+    if (projects) {
+      const top = projects.getBoundingClientRect().top;
+      state.scroll = Math.min(1, Math.max(0, 1 - top / window.innerHeight));
+    }
 
     if (state.visible && !document.hidden) draw(now);
 
     state.frames += 1;
     if (dt > 22) state.slow += 1;
     if (state.frames === 90) {
-      if (state.slow > 18) state.quality = 0;
+      if (state.slow > 12) state.quality = 0;
+      else if (state.slow < 4) state.quality = 1;
       state.frames = 0;
       state.slow = 0;
     }

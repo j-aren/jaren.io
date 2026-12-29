@@ -49,6 +49,11 @@ body {
   font-optical-sizing: auto;
 }
 
+#eclipse:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -6px;
+}
+
 #eclipse,
 .fallback {
   position: fixed;
@@ -59,12 +64,25 @@ body {
   pointer-events: none;
 }
 
+#eclipse {
+  image-rendering: auto;
+}
+
 .fallback {
   display: none;
   background:
-    radial-gradient(circle at 68% 42%, transparent 0 17%, #050403 17.4% 18.2%, transparent 22%),
-    radial-gradient(circle at 68% 42%, rgba(164, 58, 40, 0.55), transparent 28%),
+    radial-gradient(circle at 72% 48%, #050403 0 17.2%, #c4513a 17.35% 17.7%, rgba(196, 81, 58, 0.28) 18.4%, transparent 26%),
+    radial-gradient(circle at 72% 48%, rgba(90, 48, 36, 0.35), transparent 34%),
     #050403;
+}
+
+@media (max-width: 859px) {
+  html.no-webgl .fallback {
+    background:
+      radial-gradient(circle at 50% 38%, #050403 0 28%, #c4513a 28.2% 28.7%, rgba(196, 81, 58, 0.28) 30%, transparent 40%),
+      radial-gradient(circle at 50% 38%, rgba(90, 48, 36, 0.35), transparent 48%),
+      #050403;
+  }
 }
 
 html.no-webgl .fallback {

@@ -75,7 +75,7 @@ function renderSite(data) {
     anchor.href = link.url;
     anchor.className = "pixel-link";
     anchor.setAttribute("aria-label", link.label);
-    anchor.append(pixelButton(link.label));
+    anchor.append(pixelButton(link.label.replace(/[<>&]/g, "")));
     social.append(anchor);
   }
 }
