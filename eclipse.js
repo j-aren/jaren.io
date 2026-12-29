@@ -35,6 +35,8 @@
     uniform float u_flare;
     uniform float u_quality;
     uniform float u_hold;
+    uniform vec2 u_center;
+    uniform float u_radius;
 
     float hash(vec2 p) {
       return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
@@ -65,43 +67,42 @@
 
     void main() {
       vec2 uv = (gl_FragCoord.xy - 0.5 * u_res) / min(u_res.x, u_res.y);
-      float aspect = u_res.x / u_res.y;
-      vec2 center = vec2(aspect > 0.9 ? 0.22 : 0.0, 0.08 - u_scroll * 0.42);
-      vec2 p = uv - center;
-      p -= u_pull * 0.08;
-      p -= (u_pointer - center) * 0.015;
+      vec2 p = uv - u_center;
+      p -= u_pull * 0.11;
+      p -= (u_pointer - u_center) * 0.02;
 
-      float radius = mix(0.34, 0.22, u_scroll) * (1.0 + 0.012 * sin(u_time * 0.37));
+      float radius = u_radius * (1.0 + 0.01 * sin(u_time * 0.33));
       float dist = length(p);
       float angle = atan(p.y, p.x);
 
-      float n = fbm(vec2(angle * 1.7, u_time * 0.05) + u_pull * 1.4);
-      float uneven = (n - 0.5) * 0.018;
-      float ring = abs(dist - radius - uneven);
-      float corona = smoothstep(0.028, 0.0, ring);
-      corona *= 0.55 + 0.45 * n;
-      corona *= u_intro;
-      corona *= 1.0 - u_scroll * 0.55;
-      corona += u_flare * smoothstep(0.08, 0.0, ring) * (0.4 + 0.6 * n);
+      float n = fbm(vec2(angle * 2.4, u_time * 0.045) + u_pull * 1.6);
+      float n2 = fbm(vec2(angle * 5.5 - u_time * 0.03, dist * 3.0));
+      float uneven = (n - 0.5) * 0.016 + (n2 - 0.5) * 0.006;
+      float d = dist - radius - uneven;
+      float hot = exp(-pow(d / 0.0045, 2.0));
+      float bloom = exp(-pow(d / 0.028, 2.0));
+      float corona = (hot * 1.15 + bloom * 0.42) * (0.35 + 0.65 * n);
+      corona *= u_intro * (1.0 - u_scroll * 0.72);
+      corona += u_flare * (hot + bloom * 0.5) * (0.45 + 0.55 * n2);
 
-      vec2 smokeUv = p * 2.4 + vec2(u_time * 0.03, -u_time * 0.02);
-      smokeUv += u_pointer * 0.25 + u_pull * 0.8;
-      float smoke = fbm(smokeUv);
-      float smokeMask = smoothstep(radius + 0.22, radius - 0.02, dist) * smoothstep(radius - 0.08, radius + 0.05, dist);
-      smoke = smoothstep(0.42, 0.78, smoke) * smokeMask * u_intro * (1.0 - u_scroll * 0.4);
-      smoke += u_hold * smokeMask * 0.25;
+      vec2 smokeUv = p * 2.8 + vec2(u_time * 0.025, -u_time * 0.018);
+      smokeUv += (u_pointer - u_center) * 0.35 + u_pull * 1.1;
+      float smoke = fbm(smokeUv + vec2(n, n2));
+      float smokeMask = smoothstep(radius + 0.28, radius + 0.01, dist) * smoothstep(radius - 0.05, radius + 0.03, dist);
+      smoke = smoothstep(0.38, 0.72, smoke) * smokeMask * u_intro * (1.0 - u_scroll * 0.5);
+      smoke += u_hold * smokeMask * 0.22;
 
-      float disc = smoothstep(radius - 0.004, radius - 0.02, dist);
-      vec3 voidCol = vec3(0.02, 0.016, 0.014);
-      vec3 ember = vec3(0.72, 0.22, 0.12);
-      vec3 ash = vec3(0.28, 0.24, 0.21);
+      float disc = 1.0 - smoothstep(radius - 0.012, radius + 0.002, dist);
+      vec3 voidCol = vec3(0.018, 0.014, 0.012);
+      vec3 ember = vec3(0.78, 0.24, 0.12);
+      vec3 ash = vec3(0.34, 0.29, 0.25);
       vec3 col = voidCol;
-      col = mix(col, ash, smoke * 0.55);
-      col = mix(col, ember, corona);
-      col = mix(col, vec3(0.01, 0.008, 0.007), disc);
+      col += ash * smoke * 0.7;
+      col += ember * corona;
+      col = mix(col, vec3(0.008, 0.006, 0.005), disc);
 
-      float glow = exp(-dist * 2.4) * 0.08 * u_intro * (1.0 - u_scroll);
-      col += ember * glow * (1.0 - disc);
+      float glow = exp(-max(dist - radius, 0.0) * 6.0) * 0.12 * u_intro * (1.0 - disc);
+      col += ember * glow * (1.0 - u_scroll * 0.6);
 
       gl_FragColor = vec4(col, 1.0);
     }
@@ -149,6 +150,8 @@
     flare: gl.getUniformLocation(program, "u_flare"),
     quality: gl.getUniformLocation(program, "u_quality"),
     hold: gl.getUniformLocation(program, "u_hold"),
+    center: gl.getUniformLocation(program, "u_center"),
+    radius: gl.getUniformLocation(program, "u_radius"),
   };
 
   const state = {
@@ -206,6 +209,12 @@
     gl.uniform1f(uniforms.flare, state.flare);
     gl.uniform1f(uniforms.quality, state.quality);
     gl.uniform1f(uniforms.hold, state.hold);
+    const wide = window.innerWidth >= 860;
+    const cx = wide ? 0.28 + state.scroll * 0.18 : 0.0;
+    const cy = wide ? 0.06 - state.scroll * 0.55 : 0.16 - state.scroll * 0.7;
+    const radius = (wide ? 0.36 : 0.4) * (1.0 - state.scroll * 0.38);
+    gl.uniform2f(uniforms.center, cx, cy);
+    gl.uniform1f(uniforms.radius, radius);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }
 

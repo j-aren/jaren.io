@@ -210,6 +210,13 @@ h2 {
 }
 
 .project,
+.interest,
+.block h2,
+.home {
+  text-shadow: 0 0 14px #050403, 0 0 28px #050403;
+}
+
+.project,
 .interest {
   padding: 1.15rem 0;
   border-top: 1px solid var(--rule);
@@ -263,7 +270,12 @@ h2 {
 .project:hover h3,
 .project:focus-within h3 {
   color: #fff6ea;
-  text-shadow: 0 0 18px rgba(196, 81, 58, 0.35);
+  text-shadow: 0 0 16px rgba(196, 81, 58, 0.55), 0 0 28px #050403;
+}
+
+.project:hover,
+.project:focus-within {
+  background: linear-gradient(90deg, rgba(196, 81, 58, 0.08), transparent 70%);
 }
 
 .interest-list {
