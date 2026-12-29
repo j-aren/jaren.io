@@ -1,4 +1,5 @@
 import { loadContent, isHttpUrl, isLocalPath } from "./content.js";
+import { createSound } from "./sound.js";
 import { canStand, createWorld, drawFrame, findPath, nearestOpen } from "./world.js";
 
 const canvas = document.getElementById("scene");
@@ -10,6 +11,8 @@ const dialogTitle = document.getElementById("dialog-title");
 const dialogBody = document.getElementById("dialog-body");
 const dialogClose = document.getElementById("dialog-close");
 const hintEl = document.querySelector(".hint");
+const soundToggle = document.getElementById("sound-toggle");
+const sound = createSound();
 
 const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 const coarse = window.matchMedia("(pointer: coarse)").matches;
@@ -32,7 +35,7 @@ let last = performance.now();
 let frames = 0;
 let fpsStamp = performance.now();
 let pixel = 2;
-window.jarenCampfire = { fps: 0, player: state.player, world: null, pixel: 2 };
+window.jarenCampfire = { fps: 0, player: state.player, world: null, pixel: 2, sound };
 
 function choosePixel() {
   const cssW = window.innerWidth;
@@ -82,14 +85,14 @@ function landmarks() {
   return [
     { id: "projects", x: F.projects.x, y: F.projects.y, label: "Open" },
     { id: "interests", x: F.interests.x, y: F.interests.y, label: "Open" },
-    { id: "intro", x: F.intro.x, y: F.intro.y, label: "Read" },
+    { id: "intro", x: F.intro.x, y: F.intro.y, label: "Open" },
     { id: "fire", x: F.fire.x, y: F.fire.y, label: "Poke" },
   ];
 }
 
 function nearestLandmark() {
   let best = null;
-  let bestD = 26;
+  let bestD = 30;
   for (const mark of landmarks()) {
     const d = Math.hypot(state.player.x - mark.x, state.player.y - mark.y);
     if (d < bestD) {
@@ -120,9 +123,9 @@ function screenToWorld(clientX, clientY) {
 function hitBuilding(point) {
   const L = world.layout;
   const boxes = [
-    { id: "projects", x: L.tower.x - 6, y: L.tower.base - 110, w: 44, h: 118 },
-    { id: "interests", x: L.shop.x - 10, y: L.shop.base - 80, w: 70, h: 88 },
-    { id: "intro", x: L.board.x - 4, y: L.board.base - 54, w: 32, h: 62 },
+    { id: "projects", x: L.lighthouse.x - 8, y: L.lighthouse.base - 110, w: 48, h: 122 },
+    { id: "interests", x: L.cabinet.x - 8, y: L.cabinet.base - 64, w: 42, h: 76 },
+    { id: "intro", x: L.boat.x - 6, y: L.boat.y - 24, w: L.boat.w + 16, h: L.boat.h + 30 },
   ];
   for (const box of boxes) {
     if (point.x >= box.x && point.x <= box.x + box.w && point.y >= box.y && point.y <= box.y + box.h) {
@@ -149,7 +152,7 @@ function arrivePending() {
     const id = state.pending;
     state.pending = null;
     state.path = [];
-    if (id === "fire") state.poke = 0.8;
+    if (id === "fire") pokeFire();
     else openPanel(id, true);
   }
 }
@@ -158,6 +161,7 @@ function openPanel(id, push) {
   if (!content) return;
   lastFocus = document.activeElement;
   dialog.hidden = false;
+  dialog.classList.toggle("arcade", id === "interests");
   dialogTitle.textContent = id === "projects" ? "Projects" : id === "interests" ? "Interests" : content.site.owner || "Javi";
   dialogBody.replaceChildren();
   if (id === "intro") {
@@ -165,9 +169,13 @@ function openPanel(id, push) {
   } else if (id === "projects") {
     dialogBody.append(projectList(content.projects.projects || []));
   } else if (id === "interests") {
-    dialogBody.append(interestList(content.interests.interests || []));
+    dialogBody.append(interestMenu(content.interests.interests || []));
   }
-  dialogClose.focus();
+  if (id === "interests") {
+    const first = dialogBody.querySelector("button");
+    if (first) first.focus();
+    else dialogClose.focus();
+  } else dialogClose.focus();
   if (push) history.pushState({ panel: id }, "", "#" + id);
 }
 
@@ -215,15 +223,51 @@ function interestList(interests) {
     title.className = "entry-title";
     title.textContent = interest.name;
     item.append(title);
-    if (interest.note) {
-      const note = document.createElement("p");
-      note.className = "muted";
-      note.textContent = interest.note;
-      item.append(note);
-    }
     list.append(item);
   }
   return list;
+}
+
+let menuIndex = 0;
+
+function interestMenu(interests) {
+  menuIndex = 0;
+  const list = document.createElement("ul");
+  list.className = "arcade-menu";
+  list.setAttribute("role", "listbox");
+  list.setAttribute("aria-label", "Interests");
+  interests.forEach((interest, index) => {
+    const item = document.createElement("li");
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = interest.name;
+    button.setAttribute("role", "option");
+    button.addEventListener("mouseenter", () => setMenuIndex(index, dialogBody, true));
+    button.addEventListener("click", () => setMenuIndex(index, dialogBody, true));
+    item.append(button);
+    list.append(item);
+  });
+  setMenuIndex(0, list);
+  return list;
+}
+
+function setMenuIndex(index, root = dialogBody, announce = false) {
+  const buttons = [...root.querySelectorAll(".arcade-menu button")];
+  if (!buttons.length) return;
+  const next = (index + buttons.length) % buttons.length;
+  if (announce && next !== menuIndex) sound.menu();
+  menuIndex = next;
+  buttons.forEach((button, i) => {
+    const on = i === menuIndex;
+    button.classList.toggle("is-active", on);
+    button.setAttribute("aria-selected", on ? "true" : "false");
+  });
+}
+
+function moveMenu(delta) {
+  setMenuIndex(menuIndex + delta, dialogBody, true);
+  const buttons = [...dialogBody.querySelectorAll(".arcade-menu button")];
+  if (buttons[menuIndex]) buttons[menuIndex].focus();
 }
 
 function introParagraphs(text) {
@@ -267,6 +311,7 @@ function tick(now) {
   last = now;
   if (!document.hidden) {
     state.time += dt;
+    state.dt = dt;
     if (state.poke > 0) state.poke -= dt;
     if (state.player.burn > 0) state.player.burn = Math.max(0, state.player.burn - dt);
     if (state.player.smoke > 0) state.player.smoke = Math.max(0, state.player.smoke - dt);
@@ -275,6 +320,7 @@ function tick(now) {
     arrivePending();
     if (ctx) drawFrame(ctx, world, state);
     setPrompt(nearestLandmark());
+    syncSound();
     frames += 1;
     if (now - fpsStamp >= 1000) {
       window.jarenCampfire.fps = frames;
@@ -331,7 +377,7 @@ function slideTo(nx, ny) {
 }
 
 function touchingFire() {
-  const box = world.solids[3];
+  const box = world.solids[2];
   const player = state.player;
   return player.x > box.x - 8 && player.x < box.x + box.w + 8 && player.y > box.y - 2 && player.y < box.y + box.h + 8;
 }
@@ -362,6 +408,7 @@ function touchFire() {
   state.burnLock = true;
   state.path = [];
   state.pending = null;
+  sound.burn();
   player.burn = reduced ? 0.7 : 0.45;
   player.smoke = reduced ? 0.5 : 0.9;
   player.vx = 0;
@@ -396,6 +443,7 @@ function step(dt) {
     }
     return;
   }
+  if (!dialog.hidden) return;
   let ax = 0;
   let ay = 0;
   if (keys.has("arrowleft") || keys.has("a")) ax -= 1;
@@ -450,7 +498,7 @@ canvas.addEventListener("pointerdown", (event) => {
   const point = screenToWorld(event.clientX, event.clientY);
   const fire = world.layout.fire;
   if (Math.hypot(point.x - fire.x, point.y - fire.y) < 16) {
-    state.poke = 0.8;
+    pokeFire();
     walkTo(fire.x, fire.y + 2, null, false);
     return;
   }
@@ -469,11 +517,23 @@ window.addEventListener("keydown", (event) => {
     if (event.target === canvas || event.target === document.body) event.preventDefault();
   }
   if (key === "escape") closePanel(false);
+  if (!dialog.hidden && dialog.classList.contains("arcade")) {
+    if (key === "arrowup" || key === "w") {
+      event.preventDefault();
+      moveMenu(-1);
+      return;
+    }
+    if (key === "arrowdown" || key === "s") {
+      event.preventDefault();
+      moveMenu(1);
+      return;
+    }
+  }
   if ((key === "e" || key === "enter" || key === " ") && dialog.hidden) {
     const mark = world ? nearestLandmark() : null;
     if (mark) {
       event.preventDefault();
-      if (mark.id === "fire") state.poke = 0.8;
+      if (mark.id === "fire") pokeFire();
       else openPanel(mark.id, true);
     }
   }
@@ -516,7 +576,50 @@ window.addEventListener("resize", () => {
 });
 document.addEventListener("visibilitychange", () => {
   last = performance.now();
+  sound.setHidden(document.hidden);
 });
+
+function pokeFire() {
+  state.poke = 0.8;
+  sound.poke();
+}
+
+function onBoat() {
+  if (!world) return false;
+  const boat = world.layout.boat;
+  const player = state.player;
+  return player.x >= boat.x && player.x <= boat.x + boat.w && player.y >= boat.y && player.y <= boat.y + boat.h + 2;
+}
+
+let cabinetWasNear = false;
+function syncSound() {
+  if (!world) return;
+  const near = Math.hypot(state.player.x - world.layout.fronts.interests.x, state.player.y - world.layout.fronts.interests.y) < 28;
+  if (near && !cabinetWasNear) sound.cabinet();
+  cabinetWasNear = near;
+  sound.update(state.player, world.layout, state.player.moving, onBoat());
+}
+
+function paintSoundButton() {
+  if (!soundToggle) return;
+  soundToggle.setAttribute("aria-pressed", sound.enabled ? "true" : "false");
+  soundToggle.setAttribute("aria-label", sound.enabled ? "Sound on" : "Sound off");
+  soundToggle.textContent = sound.enabled ? "Sound on" : "Sound off";
+}
+
+function unlockSound() {
+  sound.unlock();
+}
+
+window.addEventListener("pointerdown", unlockSound);
+window.addEventListener("keydown", unlockSound);
+if (soundToggle) {
+  soundToggle.addEventListener("click", () => {
+    sound.setEnabled(!sound.enabled);
+    paintSoundButton();
+  });
+}
+paintSoundButton();
 
 function setHint() {
   if (!hintEl) return;

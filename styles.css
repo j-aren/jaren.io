@@ -70,7 +70,9 @@ a, button {
   font: inherit;
 }
 
-.hud a, .dialog button, .social a {
+#sound-toggle { cursor: pointer; }
+
+.hud a, .hud button, .dialog button, .social a {
   text-decoration: none;
   padding: 8px 10px;
   min-height: 44px;
@@ -102,8 +104,8 @@ a, button {
   left: 50%;
   bottom: 18px;
   transform: translateX(-50%);
-  width: min(640px, calc(100vw - 24px));
-  max-height: min(70vh, 560px);
+  width: min(760px, calc(100vw - 24px));
+  max-height: min(78vh, 720px);
   display: flex;
   flex-direction: column;
   background: var(--panel);
@@ -133,7 +135,34 @@ a, button {
 
 .entry-title { margin: 0; }
 .muted { color: var(--muted); margin: 0.2rem 0; }
-.dialog p, .fallback p { margin: 0.25rem 0; }
+.dialog p, .fallback p { margin: 0.25rem 0; max-width: 68ch; }
+
+.dialog.arcade {
+  background: #0c1210;
+  box-shadow: 0 0 0 4px #6f9a62;
+}
+
+.dialog.arcade h2 { color: #d8ffe0; }
+
+.arcade-menu { margin: 0; padding: 0; list-style: none; }
+
+.arcade-menu button {
+  width: 100%;
+  justify-content: flex-start;
+  margin: 0 0 4px;
+  background: #101814;
+  border-color: #2c4a34;
+  color: #c8e0b4;
+  text-align: left;
+}
+
+.arcade-menu button.is-active {
+  background: #1c3a24;
+  border-color: #d8ffe0;
+  color: #f4ffe8;
+}
+
+.arcade-menu button.is-active::before { content: "> "; }
 
 .dialog img, .fallback img {
   max-width: 100%;
@@ -205,7 +234,7 @@ html.no-canvas .fallback {
     gap: 4px;
   }
   .hud nav { gap: 4px; }
-  .hud a, .social a {
+  .hud a, .hud button, .social a {
     min-height: 36px;
     padding: 4px 6px;
     border-width: 1px;
@@ -214,18 +243,37 @@ html.no-canvas .fallback {
   .dialog { bottom: 10px; max-height: 62vh; }
 }
 
-@media (max-width: 380px) {
-  .hud a, .social a { padding: 4px 5px; }
-  .brand { font-size: 13px; }
+@media (max-width: 420px) {
+  html, body { font-size: 12px; }
+  .hud { left: 4px; right: 4px; gap: 2px; }
+  .hud nav { gap: 2px; }
+  .hud a, .hud button, .social a {
+    padding: 2px 3px;
+    min-height: 32px;
+    border-width: 1px;
+  }
+  .brand { font-size: 12px; }
+}
+
+@media (min-width: 1100px) {
+  .dialog {
+    width: min(920px, calc(100vw - 80px));
+    max-height: min(84vh, 920px);
+  }
 }
 
 @media (min-width: 2000px) {
   html, body { font-size: 30px; }
-  .hud a, .social a {
+  .hud a, .hud button, .social a {
     padding: 10px 14px;
     min-height: 52px;
   }
   .hint { font-size: 28px; }
+  .dialog {
+    width: min(1080px, calc(100vw - 120px));
+    max-height: min(88vh, 1080px);
+    padding: 22px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

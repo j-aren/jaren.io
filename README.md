@@ -1,6 +1,6 @@
 # jaren.io
 
-Pixel night clearing for Javi. Remove the `noindex` meta tag in `index.html` at launch.
+Pixel night clearing for Javi. The `noindex` meta tag in `index.html` stays on by Javi's choice.
 
 ## Run locally
 
