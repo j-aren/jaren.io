@@ -62,7 +62,7 @@ function landmarks() {
 
 function nearestLandmark() {
   let best = null;
-  let bestD = 16;
+  let bestD = 28;
   for (const mark of landmarks()) {
     const d = Math.hypot(state.player.x - mark.x, state.player.y - mark.y);
     if (d < bestD) {
@@ -221,11 +221,13 @@ function step(dt) {
   if (keys.has("arrowup") || keys.has("w")) ay -= 1;
   if (keys.has("arrowdown") || keys.has("s")) ay += 1;
 
+  let wishX = 0;
+  let wishY = 0;
   if (ax || ay) {
     state.path = [];
     const len = Math.hypot(ax, ay);
-    player.vx += (ax / len) * 220 * dt;
-    player.vy += (ay / len) * 220 * dt;
+    wishX = (ax / len) * 58;
+    wishY = (ay / len) * 58;
   } else if (state.path.length) {
     const target = state.path[0];
     const dx = target.x - player.x;
@@ -233,14 +235,15 @@ function step(dt) {
     const dist = Math.hypot(dx, dy);
     if (dist < 2) state.path.shift();
     else {
-      player.vx += (dx / dist) * 220 * dt;
-      player.vy += (dy / dist) * 220 * dt;
+      wishX = (dx / dist) * 58;
+      wishY = (dy / dist) * 58;
     }
   }
 
-  player.vx *= Math.pow(0.0008, dt);
-  player.vy *= Math.pow(0.0008, dt);
-  const max = 52;
+  const blend = Math.min(1, 8 * dt);
+  player.vx += (wishX - player.vx) * blend;
+  player.vy += (wishY - player.vy) * blend;
+  const max = 58;
   const speed = Math.hypot(player.vx, player.vy);
   if (speed > max) {
     player.vx = (player.vx / speed) * max;
