@@ -1,0 +1,543 @@
+import { loadContent, isHttpUrl, isLocalPath } from "./content.js";
+import { canStand, createWorld, drawFrame, findPath, nearestOpen } from "./world.js";
+
+const canvas = document.getElementById("scene");
+const ctx = canvas.getContext("2d");
+if (!ctx) document.documentElement.classList.add("no-canvas");
+const promptEl = document.getElementById("prompt");
+const dialog = document.getElementById("dialog");
+const dialogTitle = document.getElementById("dialog-title");
+const dialogBody = document.getElementById("dialog-body");
+const dialogClose = document.getElementById("dialog-close");
+const hintEl = document.querySelector(".hint");
+
+const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+const coarse = window.matchMedia("(pointer: coarse)").matches;
+const keys = new Set();
+const state = {
+  time: 0,
+  reduced,
+  poke: 0,
+  path: [],
+  pending: null,
+  burnLock: false,
+  player: { x: 0, y: 0, vx: 0, vy: 0, face: "down", frame: 0, moving: false, hop: 0, burn: 0, smoke: 0 },
+};
+
+let world = null;
+let content = null;
+let lastFocus = null;
+let running = true;
+let last = performance.now();
+let frames = 0;
+let fpsStamp = performance.now();
+let pixel = 2;
+window.jarenCampfire = { fps: 0, player: state.player, world: null, pixel: 2 };
+
+function choosePixel() {
+  const cssW = window.innerWidth;
+  const cssH = window.innerHeight;
+  const dpr = window.devicePixelRatio || 1;
+  let cssScale = 2;
+  for (let scale = 6; scale >= 2; scale--) {
+    if (cssW / scale >= 168 && cssH / scale >= 228) {
+      cssScale = scale;
+      break;
+    }
+  }
+  if (cssW / cssScale < 168) cssScale = 1;
+  return Math.max(1, Math.round(cssScale * dpr));
+}
+
+function resize() {
+  if (!ctx) return;
+  const dpr = window.devicePixelRatio || 1;
+  pixel = choosePixel();
+  const worldW = Math.max(168, Math.ceil((window.innerWidth * dpr) / pixel));
+  const worldH = Math.max(200, Math.ceil((window.innerHeight * dpr) / pixel));
+  const prev = world;
+  world = createWorld(worldW, worldH);
+  canvas.width = world.w;
+  canvas.height = world.h;
+  canvas.style.width = (world.w * pixel) / dpr + "px";
+  canvas.style.height = (world.h * pixel) / dpr + "px";
+  ctx.imageSmoothingEnabled = false;
+
+  const player = state.player;
+  if (!player.x || !prev) {
+    player.x = world.layout.spawn.x;
+    player.y = world.layout.spawn.y;
+  } else if (!canStand(world, player.x, player.y)) {
+    const open = nearestOpen(world, player.x, player.y);
+    player.x = open.x;
+    player.y = open.y;
+  }
+  state.path = [];
+  window.jarenCampfire.world = world;
+  window.jarenCampfire.pixel = pixel;
+}
+
+function landmarks() {
+  const F = world.layout.fronts;
+  return [
+    { id: "projects", x: F.projects.x, y: F.projects.y, label: "Open" },
+    { id: "interests", x: F.interests.x, y: F.interests.y, label: "Open" },
+    { id: "intro", x: F.intro.x, y: F.intro.y, label: "Read" },
+    { id: "fire", x: F.fire.x, y: F.fire.y, label: "Poke" },
+  ];
+}
+
+function nearestLandmark() {
+  let best = null;
+  let bestD = 26;
+  for (const mark of landmarks()) {
+    const d = Math.hypot(state.player.x - mark.x, state.player.y - mark.y);
+    if (d < bestD) {
+      bestD = d;
+      best = mark;
+    }
+  }
+  return best;
+}
+
+function setPrompt(mark) {
+  if (!mark) {
+    promptEl.hidden = true;
+    return;
+  }
+  promptEl.hidden = false;
+  promptEl.textContent = mark.label;
+}
+
+function screenToWorld(clientX, clientY) {
+  const rect = canvas.getBoundingClientRect();
+  return {
+    x: ((clientX - rect.left) / rect.width) * world.w,
+    y: ((clientY - rect.top) / rect.height) * world.h,
+  };
+}
+
+function hitBuilding(point) {
+  const L = world.layout;
+  const boxes = [
+    { id: "projects", x: L.tower.x - 6, y: L.tower.base - 110, w: 44, h: 118 },
+    { id: "interests", x: L.shop.x - 10, y: L.shop.base - 80, w: 70, h: 88 },
+    { id: "intro", x: L.board.x - 4, y: L.board.base - 54, w: 32, h: 62 },
+  ];
+  for (const box of boxes) {
+    if (point.x >= box.x && point.x <= box.x + box.w && point.y >= box.y && point.y <= box.y + box.h) {
+      return box.id;
+    }
+  }
+  return null;
+}
+
+function walkTo(x, y, pending, avoidFire = true) {
+  const goal = canStand(world, x, y) ? { x, y } : nearestOpen(world, x, y);
+  state.path = findPath(world, state.player.x, state.player.y, goal.x, goal.y, avoidFire);
+  state.pending = pending || null;
+}
+
+function arrivePending() {
+  if (!state.pending) return;
+  const mark = landmarks().find((item) => item.id === state.pending);
+  if (!mark) {
+    state.pending = null;
+    return;
+  }
+  if (Math.hypot(state.player.x - mark.x, state.player.y - mark.y) < 16) {
+    const id = state.pending;
+    state.pending = null;
+    state.path = [];
+    if (id === "fire") state.poke = 0.8;
+    else openPanel(id, true);
+  }
+}
+
+function openPanel(id, push) {
+  if (!content) return;
+  lastFocus = document.activeElement;
+  dialog.hidden = false;
+  dialogTitle.textContent = id === "projects" ? "Projects" : id === "interests" ? "Interests" : content.site.owner || "Javi";
+  dialogBody.replaceChildren();
+  if (id === "intro") {
+    dialogBody.append(introParagraphs(content.site.intro || ""));
+  } else if (id === "projects") {
+    dialogBody.append(projectList(content.projects.projects || []));
+  } else if (id === "interests") {
+    dialogBody.append(interestList(content.interests.interests || []));
+  }
+  dialogClose.focus();
+  if (push) history.pushState({ panel: id }, "", "#" + id);
+}
+
+function closePanel(fromPop) {
+  if (dialog.hidden) return;
+  dialog.hidden = true;
+  if (!fromPop && location.hash) history.pushState({}, "", location.pathname + location.search);
+  if (lastFocus && lastFocus.focus) lastFocus.focus();
+}
+
+function projectList(projects) {
+  const list = document.createElement("ul");
+  for (const project of projects) {
+    const item = document.createElement("li");
+    const title = document.createElement("p");
+    title.className = "entry-title";
+    if (isHttpUrl(project.link)) {
+      const a = document.createElement("a");
+      a.href = project.link;
+      a.textContent = project.name;
+      title.append(a);
+    } else title.textContent = project.name;
+    const status = document.createElement("p");
+    status.className = "muted";
+    status.textContent = project.status;
+    const desc = document.createElement("p");
+    desc.textContent = project.description;
+    item.append(title, status, desc);
+    if (isLocalPath(project.image)) {
+      const img = document.createElement("img");
+      img.src = project.image;
+      img.alt = "";
+      item.append(img);
+    }
+    list.append(item);
+  }
+  return list;
+}
+
+function interestList(interests) {
+  const list = document.createElement("ul");
+  for (const interest of interests) {
+    const item = document.createElement("li");
+    const title = document.createElement("p");
+    title.className = "entry-title";
+    title.textContent = interest.name;
+    item.append(title);
+    if (interest.note) {
+      const note = document.createElement("p");
+      note.className = "muted";
+      note.textContent = interest.note;
+      item.append(note);
+    }
+    list.append(item);
+  }
+  return list;
+}
+
+function introParagraphs(text) {
+  const wrap = document.createElement("div");
+  for (const part of text.split(/\n\s*\n/)) {
+    const p = document.createElement("p");
+    p.textContent = part.trim();
+    wrap.append(p);
+  }
+  return wrap;
+}
+
+function fillPage() {
+  document.getElementById("intro-owner").textContent = content.site.owner || "Javi";
+  const intro = document.getElementById("intro-text");
+  intro.replaceWith(introParagraphs(content.site.intro || ""));
+  const projects = document.getElementById("project-list");
+  projects.replaceChildren(projectList(content.projects.projects || []));
+  const interests = document.getElementById("interest-list");
+  interests.replaceChildren(interestList(content.interests.interests || []));
+  const social = document.getElementById("social");
+  social.replaceChildren();
+  for (const link of content.site.links || []) {
+    if (!link || !isHttpUrl(link.url)) continue;
+    const a = document.createElement("a");
+    a.href = link.url;
+    a.textContent = link.label;
+    social.append(a);
+  }
+}
+
+function showLoadError(message) {
+  const el = document.getElementById("load-error");
+  el.hidden = false;
+  el.textContent = message;
+}
+
+function tick(now) {
+  if (!running || !world || !ctx) return;
+  const dt = Math.min(0.1, (now - last) / 1000);
+  last = now;
+  if (!document.hidden) {
+    state.time += dt;
+    if (state.poke > 0) state.poke -= dt;
+    if (state.player.burn > 0) state.player.burn = Math.max(0, state.player.burn - dt);
+    if (state.player.smoke > 0) state.player.smoke = Math.max(0, state.player.smoke - dt);
+    step(dt);
+    touchFire();
+    arrivePending();
+    if (ctx) drawFrame(ctx, world, state);
+    setPrompt(nearestLandmark());
+    frames += 1;
+    if (now - fpsStamp >= 1000) {
+      window.jarenCampfire.fps = frames;
+      frames = 0;
+      fpsStamp = now;
+    }
+  }
+  requestAnimationFrame(tick);
+}
+
+function slideTo(nx, ny) {
+  const player = state.player;
+  if (canStand(world, nx, ny)) {
+    player.x = nx;
+    player.y = ny;
+    return;
+  }
+  if (canStand(world, nx, player.y)) {
+    player.x = nx;
+    player.vy *= 0.35;
+    return;
+  }
+  if (canStand(world, player.x, ny)) {
+    player.y = ny;
+    player.vx *= 0.35;
+    return;
+  }
+  const sx = nx - player.x;
+  const sy = ny - player.y;
+  for (const part of [0.5, 0.25]) {
+    if (canStand(world, player.x + sx * part, player.y)) {
+      player.x += sx * part;
+      return;
+    }
+    if (canStand(world, player.x, player.y + sy * part)) {
+      player.y += sy * part;
+      return;
+    }
+  }
+  const reach = Math.max(1, Math.hypot(sx, sy));
+  for (let dist = reach; dist >= 0.4; dist -= 0.4) {
+    for (const side of [0, 1, -1, 2, -2]) {
+      const px = player.x + (sx / reach) * dist + (-sy / reach) * side;
+      const py = player.y + (sy / reach) * dist + (sx / reach) * side;
+      if (canStand(world, px, py)) {
+        player.x = px;
+        player.y = py;
+        return;
+      }
+    }
+  }
+  player.vx *= 0.2;
+  player.vy *= 0.2;
+}
+
+function touchingFire() {
+  const box = world.solids[3];
+  const player = state.player;
+  return player.x > box.x - 8 && player.x < box.x + box.w + 8 && player.y > box.y - 2 && player.y < box.y + box.h + 8;
+}
+
+function landAwayFromFire() {
+  const fire = world.layout.fire;
+  const player = state.player;
+  let dx = player.x - fire.x;
+  let dy = player.y - fire.y;
+  const len = Math.hypot(dx, dy) || 1;
+  dx /= len;
+  dy /= len;
+  for (let dist = 28; dist <= 42; dist += 2) {
+    const x = fire.x + dx * dist;
+    const y = fire.y + dy * dist;
+    if (canStand(world, x, y)) return { x, y };
+  }
+  return nearestOpen(world, player.x + dx * 18, player.y + dy * 18);
+}
+
+function touchFire() {
+  const player = state.player;
+  if (!touchingFire()) {
+    if (!keys.size) state.burnLock = false;
+    return;
+  }
+  if (state.burnLock || state.hopping) return;
+  state.burnLock = true;
+  state.path = [];
+  state.pending = null;
+  player.burn = reduced ? 0.7 : 0.45;
+  player.smoke = reduced ? 0.5 : 0.9;
+  player.vx = 0;
+  player.vy = 0;
+  if (reduced) return;
+  const land = landAwayFromFire();
+  state.hopping = { t: 0, x0: player.x, y0: player.y, x1: land.x, y1: land.y };
+}
+
+function step(dt) {
+  const player = state.player;
+  if (state.hopping) {
+    const hop = state.hopping;
+    hop.t += dt;
+    const u = Math.min(1, hop.t / 0.28);
+    player.x = hop.x0 + (hop.x1 - hop.x0) * u;
+    player.y = hop.y0 + (hop.y1 - hop.y0) * u;
+    player.hop = Math.sin(u * Math.PI) * 7;
+    player.moving = true;
+    player.face = hop.x1 < hop.x0 ? "left" : "right";
+    if (u >= 1) {
+      player.x = hop.x1;
+      player.y = hop.y1;
+      player.hop = 0;
+      player.moving = false;
+      state.hopping = null;
+      if (!canStand(world, player.x, player.y)) {
+        const open = nearestOpen(world, player.x, player.y);
+        player.x = open.x;
+        player.y = open.y;
+      }
+    }
+    return;
+  }
+  let ax = 0;
+  let ay = 0;
+  if (keys.has("arrowleft") || keys.has("a")) ax -= 1;
+  if (keys.has("arrowright") || keys.has("d")) ax += 1;
+  if (keys.has("arrowup") || keys.has("w")) ay -= 1;
+  if (keys.has("arrowdown") || keys.has("s")) ay += 1;
+
+  let wishX = 0;
+  let wishY = 0;
+  if (ax || ay) {
+    state.path = [];
+    state.pending = null;
+    const len = Math.hypot(ax, ay);
+    wishX = (ax / len) * 62;
+    wishY = (ay / len) * 62;
+  } else if (state.path.length) {
+    const target = state.path[0];
+    const dx = target.x - player.x;
+    const dy = target.y - player.y;
+    const dist = Math.hypot(dx, dy);
+    if (dist < 2.2) state.path.shift();
+    else {
+      wishX = (dx / dist) * 62;
+      wishY = (dy / dist) * 62;
+    }
+  }
+
+  const blend = Math.min(1, 10 * dt);
+  player.vx += (wishX - player.vx) * blend;
+  player.vy += (wishY - player.vy) * blend;
+  const max = 62;
+  const speed = Math.hypot(player.vx, player.vy);
+  if (speed > max) {
+    player.vx = (player.vx / speed) * max;
+    player.vy = (player.vy / speed) * max;
+  }
+
+  slideTo(player.x + player.vx * dt, player.y + player.vy * dt);
+
+  player.moving = Math.hypot(player.vx, player.vy) > 4;
+  if (player.moving) {
+    player.frame = (player.frame + dt * 10) % 4;
+    player.face = Math.abs(player.vx) > Math.abs(player.vy)
+      ? (player.vx < 0 ? "left" : "right")
+      : (player.vy < 0 ? "up" : "down");
+  }
+}
+
+canvas.addEventListener("pointerdown", (event) => {
+  if (!world) return;
+  canvas.focus();
+  const point = screenToWorld(event.clientX, event.clientY);
+  const fire = world.layout.fire;
+  if (Math.hypot(point.x - fire.x, point.y - fire.y) < 16) {
+    state.poke = 0.8;
+    walkTo(fire.x, fire.y + 2, null, false);
+    return;
+  }
+  const building = hitBuilding(point);
+  if (building) {
+    const front = world.layout.fronts[building];
+    walkTo(front.x, front.y, building);
+    return;
+  }
+  walkTo(point.x, point.y, null);
+});
+
+window.addEventListener("keydown", (event) => {
+  const key = event.key.toLowerCase();
+  if (["arrowup", "arrowdown", "arrowleft", "arrowright", "w", "a", "s", "d", " "].includes(key)) {
+    if (event.target === canvas || event.target === document.body) event.preventDefault();
+  }
+  if (key === "escape") closePanel(false);
+  if ((key === "e" || key === "enter" || key === " ") && dialog.hidden) {
+    const mark = world ? nearestLandmark() : null;
+    if (mark) {
+      event.preventDefault();
+      if (mark.id === "fire") state.poke = 0.8;
+      else openPanel(mark.id, true);
+    }
+  }
+  keys.add(key);
+});
+window.addEventListener("keyup", (event) => keys.delete(event.key.toLowerCase()));
+
+dialogClose.addEventListener("click", () => closePanel(false));
+dialog.addEventListener("keydown", (event) => {
+  if (event.key !== "Tab") return;
+  const focusable = [...dialog.querySelectorAll("a, button")];
+  if (!focusable.length) return;
+  const first = focusable[0];
+  const lastEl = focusable[focusable.length - 1];
+  if (event.shiftKey && document.activeElement === first) {
+    event.preventDefault();
+    lastEl.focus();
+  } else if (!event.shiftKey && document.activeElement === lastEl) {
+    event.preventDefault();
+    first.focus();
+  }
+});
+
+for (const link of document.querySelectorAll("[data-panel]")) {
+  link.addEventListener("click", (event) => {
+    event.preventDefault();
+    openPanel(link.dataset.panel, true);
+  });
+}
+
+window.addEventListener("popstate", () => {
+  const id = location.hash.slice(1);
+  if (id === "projects" || id === "interests" || id === "intro") openPanel(id, false);
+  else closePanel(true);
+});
+
+window.addEventListener("resize", () => {
+  resize();
+  setHint();
+});
+document.addEventListener("visibilitychange", () => {
+  last = performance.now();
+});
+
+function setHint() {
+  if (!hintEl) return;
+  const touch = coarse || window.innerWidth <= 720;
+  hintEl.textContent = touch ? "Tap to walk" : "WASD / arrows · click to walk";
+}
+
+async function boot() {
+  document.documentElement.classList.add("js");
+  setHint();
+  if (ctx) resize();
+  else document.documentElement.classList.add("no-canvas");
+  try {
+    content = await loadContent();
+    fillPage();
+  } catch {
+    showLoadError("Content could not be loaded.");
+  }
+  const id = location.hash.slice(1);
+  if (id === "projects" || id === "interests" || id === "intro") openPanel(id, false);
+  if (ctx) requestAnimationFrame(tick);
+}
+
+boot();

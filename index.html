@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#07080d" />
+    <title>jaren.io</title>
+    <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="styles.css" />
+    <link rel="preload" href="fonts/PixelifySans.ttf" as="font" type="font/ttf" crossorigin />
+  </head>
+  <body>
+    <a class="skip" href="#content">Skip to content</a>
+
+    <div class="stage">
+      <canvas id="scene" tabindex="0" aria-label="Night clearing. Walk with WASD, arrows, or tap."></canvas>
+      <p id="prompt" class="prompt" hidden>Open</p>
+    </div>
+
+    <header class="hud">
+      <p class="brand">jaren.io</p>
+      <nav aria-label="Site">
+        <a href="#intro" data-panel="intro">Intro</a>
+        <a href="#projects" data-panel="projects">Projects</a>
+        <a href="#interests" data-panel="interests">Interests</a>
+      </nav>
+      <nav id="social" class="social" aria-label="Elsewhere">
+        <a href="https://x.com/j_aren">X</a>
+        <a href="https://github.com/j-aren">GitHub</a>
+      </nav>
+    </header>
+
+    <p class="hint">WASD / arrows · click to walk</p>
+    <p class="load-error" id="load-error" hidden></p>
+
+    <main id="content" class="fallback">
+      <section id="intro">
+        <h1>jaren.io</h1>
+        <p id="intro-owner"></p>
+        <div id="intro-text"></div>
+      </section>
+      <section id="projects">
+        <h2>Projects</h2>
+        <div id="project-list"></div>
+      </section>
+      <section id="interests">
+        <h2>Interests</h2>
+        <div id="interest-list"></div>
+      </section>
+      <noscript>
+        <p>This page needs JavaScript to load its content files.</p>
+      </noscript>
+    </main>
+
+    <div class="dialog" id="dialog" role="dialog" aria-modal="true" aria-labelledby="dialog-title" hidden>
+      <h2 id="dialog-title">Projects</h2>
+      <div id="dialog-body" class="dialog-body"></div>
+      <button type="button" id="dialog-close">Close</button>
+    </div>
+
+    <script type="module" src="js/app.js"></script>
+  </body>
+</html>
