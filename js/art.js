@@ -129,15 +129,21 @@ export function drawForest(ctx, w, horizon, ground) {
     const hill = horizon - 8 + Math.round(Math.sin(x * 0.03) * 5 + Math.sin(x * 0.07) * 2);
     px(ctx, x, hill, "#132033", 1, ground - hill);
   }
-  for (let x = -6; x < w + 8; x += 7) {
-    const h = 28 + ((hash(x, 3) * 26) | 0);
-    const base = horizon + 10 + ((hash(x, 5) * 6) | 0);
-    pine(ctx, x + ((hash(x, 9) * 3) | 0), base, h, 0);
+  let x = -8;
+  while (x < w + 8) {
+    const h = 24 + ((hash(x, 3) * 34) | 0);
+    const base = horizon + 8 + ((hash(x, 5) * 8) | 0);
+    pine(ctx, x, base, h, 0);
+    x += 6 + ((hash(x, 8) * 9) | 0);
   }
-  for (let x = -10; x < w + 10; x += 13) {
-    if (x > w * 0.34 && x < w * 0.66) continue;
-    const h = 46 + ((hash(x, 4) * 28) | 0);
-    pine(ctx, x, horizon + 28, h, 1);
+  x = -12;
+  while (x < w + 12) {
+    const open = x > w * 0.38 && x < w * 0.62 && hash(x, 2) > 0.35;
+    if (!open) {
+      const h = 40 + ((hash(x, 4) * 36) | 0);
+      pine(ctx, x, horizon + 26 + ((hash(x, 6) * 6) | 0), h, hash(x, 7) > 0.5 ? 1 : 2);
+    }
+    x += 9 + ((hash(x, 11) * 12) | 0);
   }
   roundTree(ctx, (w * 0.3) | 0, horizon + 34, 36);
   roundTree(ctx, (w * 0.7) | 0, horizon + 32, 32);
@@ -150,7 +156,7 @@ export function drawGround(ctx, w, h, horizon, clearing) {
       let col = n > 0.66 ? PAL.grass2 : n > 0.33 ? PAL.grass1 : PAL.grass0;
       const dx = (x - clearing.x) / clearing.rx;
       const dy = (y - clearing.y) / clearing.ry;
-      const d = dx * dx + dy * dy + (hash(x * 0.7, y * 0.7) - 0.5) * 0.18;
+      const d = dx * dx + dy * dy + (hash(x * 0.35, y * 0.45) - 0.5) * 0.55;
       if (d < 1) {
         col = n > 0.82 ? PAL.dirt1 : n > 0.2 ? PAL.dirt0 : PAL.dirt2;
         if (d > 0.78) col = n > 0.5 ? PAL.grass1 : PAL.dirt2;
@@ -256,6 +262,7 @@ export function drawHero(ctx, x, y, face, frame, moving) {
   px(ctx, ox + 1, oy + 13 - bob, PAL.cloakDim, 2, 7);
   px(ctx, ox + 14, oy + 13 - bob, PAL.cloakDim, 2, 7);
   px(ctx, ox + 3, oy + 19 - bob, "#8a6844", 11, 1);
+  if (moving) px(ctx, ox + (step < 2 ? 2 : 12), oy + 16 - bob, PAL.cloakDim, 2, 4);
   px(ctx, ox + 4, oy + 12 - bob, "#6d7f9c", 3, 6);
 
   px(ctx, ox + 4, oy + 1 - bob, PAL.hood, 9, 3);
@@ -302,14 +309,15 @@ export function applyFirelight(ctx, w, h, lights, time, reduced) {
   const flick = reduced ? 1 : 1 + Math.sin(time * 7) * 0.04;
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
-      let light = 0.48;
+      let light = 0.34;
       for (const lamp of lights) {
         const dx = x - lamp.x;
         const dy = (y - lamp.y) * 1.15;
         const d = Math.hypot(dx, dy) / (lamp.r * flick);
-        const stepped = d < 0.35 ? 1 : d < 0.6 ? 0.72 : d < 0.85 ? 0.42 : d < 1.05 ? 0.22 : 0;
         const dither = BAYER[y & 3][x & 3] / 15;
-        light = Math.max(light, stepped * (0.82 + dither * 0.18) * lamp.s);
+        const stepped = d + (dither - 0.5) * 0.12;
+        const level = stepped < 0.32 ? 1 : stepped < 0.55 ? 0.78 : stepped < 0.78 ? 0.52 : stepped < 1 ? 0.3 : 0;
+        light = Math.max(light, level * lamp.s);
       }
       const i = (y * w + x) * 4;
       data[i] = Math.min(255, data[i] * (0.55 + light * 0.7) + 28 * light);
