@@ -1,6 +1,6 @@
 # jaren.io
 
-Static personal site for Javi. Placeholder copy is still in the content files. Remove the `noindex` meta tag in `index.html` at launch.
+Pixel night clearing for Javi. Placeholder copy is still in the content files. Remove the `noindex` meta tag in `index.html` at launch.
 
 ## Run locally
 
@@ -11,6 +11,8 @@ python3 -m http.server 8000
 Open http://127.0.0.1:8000/
 
 On Windows, `python -m http.server 8000` works the same way from the repo root.
+
+Walk with WASD, arrow keys, or click/tap. Projects, Interests, and Intro are also in the page links.
 
 ## Add a project
 
@@ -30,4 +32,4 @@ Edit the `links` array in `content/site.json`. Each entry needs `label` and `url
 python3 scripts/check.py
 ```
 
-Broken local links, missing images, and invalid content files fail the check. Leftover `[Placeholder]` text is reported as a warning.
+Broken local links, missing images, missing modules, invalid content files fail the check. Leftover `[Placeholder]` text is reported as a warning.

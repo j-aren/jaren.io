@@ -184,6 +184,15 @@ def main() -> int:
             kind = "image" if attr == "src" and not value.endswith((".js", ".css")) else "file"
             check_exists(rel, errors, kind)
 
+    for script in sorted((ROOT / "js").glob("*.js")) if (ROOT / "js").exists() else []:
+        text = script.read_text(encoding="utf-8")
+        for match in re.findall(r"""from\s+["'](\.[^"']+)["']""", text):
+            rel = (script.parent / match).resolve()
+            try:
+                check_exists(rel.relative_to(ROOT).as_posix(), errors, "file")
+            except ValueError:
+                errors.append(f"script import escapes the site root: {match}")
+
     css_path = ROOT / "styles.css"
     if css_path.exists():
         for match in re.findall(r"url\((['\"]?)([^)'\"]+)\1\)", css_path.read_text(encoding="utf-8")):
