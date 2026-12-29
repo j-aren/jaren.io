@@ -366,11 +366,9 @@ function coveredByScene(layout, x, y) {
 
 export function drawMoonReflection(ctx, layout, time, reduced) {
   const moon = layout.moon;
-  let top = layout.portrait ? layout.waterTop + 10 : layout.horizon + 40;
-  if (layout.portrait && layout.signs && layout.signs.intro) {
-    top = Math.max(top, layout.signs.intro.y + 18);
-  }
-  while (top < layout.h - 30 && !inWater(layout, moon.x, top)) top += 1;
+  const anchorX = layout.portrait ? Math.max(18, layout.boat.x + 8) : moon.x;
+  let top = layout.portrait ? layout.boat.y + layout.boat.h + 8 : layout.horizon + 40;
+  while (top < layout.h - 30 && !inWater(layout, anchorX, top)) top += 1;
   const rows = 24;
   for (let row = 0; row < rows; row++) {
     if (row % 3 === 2) continue;
@@ -385,7 +383,7 @@ export function drawMoonReflection(ctx, layout, time, reduced) {
       const d = Math.hypot(sx + 1, srcY);
       if (d > 12.2) continue;
       if (Math.hypot(sx - 4, srcY + 0.5) < 9.4) continue;
-      const pxX = moon.x + x + shift;
+      const pxX = anchorX + x + shift;
       if (y < 0 || y >= layout.h || !inWater(layout, pxX, y) || coveredByScene(layout, pxX, y)) continue;
       const col = d > 10.6 ? "#3d5564" : "#6d8494";
       px(ctx, pxX, y, col);
@@ -447,7 +445,7 @@ function paintHull(ctx, boat, y, fromCol, toCol) {
   }
 }
 
-export function drawBoat(ctx, boat, bob = 0) {
+export function drawBoatRig(ctx, boat, bob = 0) {
   const { w } = boat;
   const y = boat.y + bob;
   for (let col = 3; col < w - 2; col++) {
@@ -455,14 +453,12 @@ export function drawBoat(ctx, boat, bob = 0) {
     px(ctx, boat.x + col, bottom + 1, "rgba(4,10,16,0.62)", 1, 2);
     if ((col & 3) === 1) px(ctx, boat.x + col, bottom + 3, "#1a3344", 2, 1);
   }
-  paintHull(ctx, boat, y, 0, w);
   const mastCol = Math.round(w * 0.56);
   const mastX = boat.x + mastCol;
   const mastH = boat.mast;
   const hullTop = boatSheer(boat, mastCol, y);
-  const hullFoot = boatBottom(boat, mastCol, y) - 1;
-  px(ctx, mastX, y - mastH, "#c4a46a", 2, hullFoot - (y - mastH));
-  px(ctx, mastX, hullTop, "#8a6840", 2, hullFoot - hullTop);
+  const mastFoot = hullTop + 3;
+  px(ctx, mastX, y - mastH, "#c4a46a", 2, mastFoot - (y - mastH));
   const sailTop = y - mastH + 2;
   const boomY = hullTop - 3;
   const sailH = boomY - sailTop;
@@ -473,12 +469,35 @@ export function drawBoat(ctx, boat, bob = 0) {
     px(ctx, mastX + 2 + span - 1, sailTop + row, "#cbb892");
   }
   px(ctx, mastX, boomY, "#8a6840", Math.round(w * 0.32) + 3, 2);
-  px(ctx, mastX, y - mastH, "#e6cc96", 2, hullFoot - (y - mastH));
+  px(ctx, mastX, y - mastH, "#e6cc96", 2, mastFoot - (y - mastH));
   px(ctx, mastX - 1, y - mastH - 1, "#8a6840", 4, 2);
 }
 
-export function drawBoatGunwale(ctx, boat, bob = 0) {
-  paintHull(ctx, boat, boat.y + bob, 1, boat.w - 1);
+export function drawBoatHull(ctx, boat, bob = 0) {
+  paintHull(ctx, boat, boat.y + bob, 0, boat.w);
+}
+
+export function boatContains(boat, x, y, bob = 0) {
+  const col = Math.round(x - boat.x);
+  if (col < 1 || col > boat.w - 2) return false;
+  const top = boatSheer(boat, col, boat.y + bob);
+  const bottom = boatBottom(boat, col, boat.y + bob);
+  return y >= top - 16 && y <= bottom + 1;
+}
+
+export function clipToBoat(ctx, boat, bob = 0) {
+  const y = boat.y + bob;
+  ctx.beginPath();
+  for (let col = 0; col < boat.w; col++) {
+    const top = y - boat.mast - 2;
+    if (col === 0) ctx.moveTo(boat.x + col, top);
+    else ctx.lineTo(boat.x + col, top);
+  }
+  for (let col = boat.w - 1; col >= 0; col--) {
+    ctx.lineTo(boat.x + col + 1, boatBottom(boat, col, y) + 0.5);
+  }
+  ctx.closePath();
+  ctx.clip();
 }
 
 export function drawLighthouse(ctx, x, base) {
@@ -795,13 +814,13 @@ export function drawSign(ctx, cx, top, text) {
   return { x, y: top, w, h };
 }
 
-export function drawHero(ctx, x, y, face, frame, moving, time, burn = 0) {
+export function drawHero(ctx, x, y, face, frame, moving, time, burn = 0, hideShadow = false) {
   const ox = Math.round(x) - 8;
   const oy = Math.round(y) - 26;
   const step = moving ? Math.floor(frame) % 4 : 0;
   const idle = !moving && Math.sin(time * 2.2) > 0.35 ? 1 : 0;
   const bob = moving && (step === 1 || step === 3) ? 1 : idle;
-  px(ctx, ox + 2, oy + 24, "rgba(0,0,0,0.4)", 12, 2);
+  if (!hideShadow) px(ctx, ox + 2, oy + 24, "rgba(0,0,0,0.4)", 12, 2);
 
   const leftLift = moving && (step === 1 || (face !== "down" && face !== "up" && step === 2)) ? 1 : 0;
   const rightLift = moving && (step === 3 || (face !== "down" && face !== "up" && step === 0)) ? 1 : 0;

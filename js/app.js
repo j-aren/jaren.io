@@ -150,7 +150,11 @@ function arrivePending() {
     state.pending = null;
     return;
   }
-  if (Math.hypot(state.player.x - mark.x, state.player.y - mark.y) < 16) {
+  const boat = world.layout.boat;
+  const inBoat = state.player.x >= boat.x + 6 && state.player.x <= boat.x + boat.w - 6
+    && state.player.y >= boat.y + 4 && state.player.y <= boat.y + boat.h - 2;
+  const close = Math.hypot(state.player.x - mark.x, state.player.y - mark.y) < 16;
+  if (state.pending === "intro" ? inBoat : close) {
     const id = state.pending;
     state.pending = null;
     state.path = [];

@@ -2,10 +2,12 @@ import {
   applyFirelight,
   bakeLightMaps,
   drawBeam,
-  drawBoat,
+  drawBoatRig,
+  drawBoatHull,
+  boatContains,
+  clipToBoat,
   drawDock,
   drawEyes,
-  drawBoatGunwale,
   drawHouse,
   drawHouseSmoke,
   drawMoonReflection,
@@ -96,11 +98,11 @@ function layoutFor(w, h) {
   const shoreLanding = shore + 14;
   layout.shoreLanding = { x: shoreLanding, y: dock.y + 4 };
   layout.lamp = { x: layout.lighthouse.x + 16, y: layout.lighthouse.base - 82 };
-  layout.spawn = { x: boat.x + 16, y: boat.y + 11 };
+  layout.spawn = { x: fireX + 26, y: fireY + 24 };
   layout.fronts = {
     projects: { x: layout.lighthouse.x + 16, y: layout.lighthouse.base + 8 },
     interests: { x: house.x + 19, y: house.base + 5 },
-    intro: { x: boat.x + 16, y: boat.y + 11 },
+    intro: { x: boat.x + 18, y: boat.y + 12 },
     fire: { x: fireX, y: fireY + 28 },
   };
   layout.signs = {
@@ -387,25 +389,42 @@ export function drawFrame(ctx, world, state) {
   drawMoonReflection(ctx, layout, state.time, state.reduced);
   drawDock(ctx, layout.dock);
   const bob = state.reduced ? 0 : Math.round(Math.sin(state.time * 1.4));
-  drawBoat(ctx, layout.boat, bob);
+  const boat = layout.boat;
+  const aboard = boatContains(boat, state.player.x, state.player.y, bob);
+  const dock = layout.dock;
+  const onDock = !aboard
+    && state.player.x >= dock.x - 1 && state.player.x <= dock.x + dock.w + 1
+    && state.player.y >= dock.y - 2 && state.player.y <= dock.y + dock.h;
+  const boarding = !aboard && !onDock
+    && state.player.x >= boat.x && state.player.x <= boat.x + boat.w
+    && state.player.y > dock.y + dock.h && state.player.y < boat.y + boat.h + bob;
+  const drawPlayer = (hideShadow, seatY) => {
+    const y = seatY == null ? state.player.y - (state.player.hop || 0) : seatY;
+    drawHero(ctx, state.player.x, y, state.player.face, state.player.frame, state.player.moving, state.time, state.player.burn || 0, hideShadow);
+  };
 
   const nearHouse = Math.hypot(state.player.x - layout.fronts.interests.x, state.player.y - layout.fronts.interests.y) < 30;
   if (nearHouse) drawHouse(ctx, layout.house, true);
   drawHouseSmoke(ctx, layout.house, state.time, state.reduced);
-  const sprites = [
-    { y: state.player.y, draw: () => {
-      const boat = layout.boat;
-      const aboard = state.player.x >= boat.x && state.player.x <= boat.x + boat.w && state.player.y >= boat.y && state.player.y <= boat.y + boat.h + 4;
-      const sit = aboard ? 11 : 0;
-      drawHero(ctx, state.player.x, state.player.y - (state.player.hop || 0) + sit, state.player.face, state.player.frame, state.player.moving, state.time, state.player.burn || 0);
-    } },
-    { y: layout.fire.y + 8, draw: () => drawFlame(ctx, world.fire, layout.fire.x, layout.fire.y, state.time, state.poke > 0, state.reduced) },
-  ];
-  sprites.sort((a, b) => a.y - b.y);
-  for (const sprite of sprites) sprite.draw();
-  const boat = layout.boat;
-  if (state.player.x >= boat.x && state.player.x <= boat.x + boat.w && state.player.y >= boat.y && state.player.y <= boat.y + boat.h + 4) {
-    drawBoatGunwale(ctx, boat, bob);
+
+  if (onDock) drawPlayer(false);
+  drawBoatRig(ctx, boat, bob);
+  if (aboard || boarding) {
+    ctx.save();
+    clipToBoat(ctx, boat, bob);
+    drawPlayer(true, boat.y + bob + 11);
+    ctx.restore();
+  }
+  drawBoatHull(ctx, boat, bob);
+  if (!aboard && !onDock && !boarding) {
+    const sprites = [
+      { y: state.player.y, draw: () => drawPlayer(false) },
+      { y: layout.fire.y + 8, draw: () => drawFlame(ctx, world.fire, layout.fire.x, layout.fire.y, state.time, state.poke > 0, state.reduced) },
+    ];
+    sprites.sort((a, b) => a.y - b.y);
+    for (const sprite of sprites) sprite.draw();
+  } else {
+    drawFlame(ctx, world.fire, layout.fire.x, layout.fire.y, state.time, state.poke > 0, state.reduced);
   }
 
   applyFirelight(ctx, world.baked, state.time, state.reduced, world.fire.strength);
