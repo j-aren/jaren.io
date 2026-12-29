@@ -1,5 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="960" height="540" viewBox="0 0 960 540" role="img" aria-label="[Placeholder] Project image">
-  <rect width="960" height="540" fill="#e7dfd0"/>
-  <rect x="24" y="24" width="912" height="492" fill="none" stroke="#b7ad9c" stroke-width="2"/>
-  <text x="480" y="280" text-anchor="middle" font-family="Georgia, serif" font-size="36" fill="#5c564c">[Placeholder] Image</text>
+  <rect width="960" height="540" fill="#0b0908"/>
+  <rect x="24" y="24" width="912" height="492" fill="none" stroke="#3a322c" stroke-width="2"/>
+  <circle cx="480" cy="250" r="78" fill="#050403" stroke="#a33a28" stroke-width="3"/>
+  <text x="480" y="390" text-anchor="middle" font-family="Georgia, serif" font-size="32" fill="#cfc6b8">[Placeholder] Image</text>
 </svg>

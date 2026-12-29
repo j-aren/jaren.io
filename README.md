@@ -10,6 +10,8 @@ python3 -m http.server 8000
 
 Open http://127.0.0.1:8000/
 
+On Windows, `python -m http.server 8000` works the same way from the repo root.
+
 ## Add a project
 
 Edit `content/projects.json` and add an object with `name`, `description`, and `status`. `link` and `image` are optional. Put image files in the repo and use a relative path such as `assets/placeholders/project.svg`.

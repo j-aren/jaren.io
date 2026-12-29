@@ -4,33 +4,21 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="robots" content="noindex" />
-    <meta name="color-scheme" content="light dark" />
-    <meta name="theme-color" content="#f3eee4" media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" content="#1c1814" media="(prefers-color-scheme: dark)" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#050403" />
     <title>jaren.io</title>
-    <link rel="icon" href="favicon.svg" type="image/svg+xml" media="(prefers-color-scheme: light)" />
-    <link rel="icon" href="favicon-dark.svg" type="image/svg+xml" media="(prefers-color-scheme: dark)" />
-    <script>
-      (function () {
-        var theme = null;
-        try {
-          var stored = localStorage.getItem("theme");
-          if (stored === "light" || stored === "dark") theme = stored;
-        } catch (e) {}
-        if (!theme) {
-          theme = window.matchMedia("(prefers-color-scheme: dark)").matches
-            ? "dark"
-            : "light";
-        }
-        document.documentElement.setAttribute("data-theme", theme);
-        document.documentElement.style.colorScheme = theme;
-        document.documentElement.classList.add("js");
-      })();
-    </script>
+    <link rel="icon" href="favicon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="styles.css" />
     <link
       rel="preload"
-      href="fonts/Newsreader.ttf"
+      href="fonts/BodoniModa.ttf"
+      as="font"
+      type="font/ttf"
+      crossorigin
+    />
+    <link
+      rel="preload"
+      href="fonts/Fraunces.ttf"
       as="font"
       type="font/ttf"
       crossorigin
@@ -39,30 +27,23 @@
   <body>
     <a class="skip" href="#main">Skip to content</a>
 
+    <canvas id="eclipse" tabindex="0" aria-label="Eclipse. Drag or use arrow keys to pull the corona. Press Enter for a flare."></canvas>
+    <div class="fallback" aria-hidden="true"></div>
+
     <header class="site-header">
       <a class="mark" href="#home">jaren.io</a>
-      <div class="header-end">
-        <nav class="site-nav" aria-label="Site">
-          <a href="#home">Home</a>
-          <a href="#projects">Projects</a>
-          <a href="#interests">Interests</a>
-        </nav>
-        <button
-          type="button"
-          class="theme-toggle"
-          id="theme-toggle"
-          aria-label="Switch to dark theme"
-        >
-          Dark
-        </button>
-      </div>
+      <nav class="site-nav" aria-label="Site">
+        <a href="#home">Home</a>
+        <a href="#projects">Projects</a>
+        <a href="#interests">Interests</a>
+      </nav>
     </header>
 
     <main id="main">
-      <section id="home" class="block" aria-labelledby="home-heading">
-        <h1 id="home-heading">jaren.io</h1>
-        <p class="owner" id="owner">Javi</p>
-        <p class="intro" id="intro"></p>
+      <section id="home" class="block home" aria-labelledby="home-heading">
+        <h1 id="home-heading" class="resolve">jaren.io</h1>
+        <p class="owner resolve" id="owner">Javi</p>
+        <p class="intro resolve" id="intro"></p>
         <p class="load-error" id="site-error" hidden></p>
         <noscript>
           <p class="load-error">This page needs JavaScript to load its content files.</p>
@@ -88,6 +69,7 @@
       <p class="load-error" id="links-error" hidden></p>
     </footer>
 
+    <script src="eclipse.js"></script>
     <script src="app.js"></script>
   </body>
 </html>
