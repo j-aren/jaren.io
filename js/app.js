@@ -122,10 +122,12 @@ function screenToWorld(clientX, clientY) {
 
 function hitBuilding(point) {
   const L = world.layout;
+  const dock = L.dock;
+  if (point.x >= dock.x && point.x <= dock.x + dock.w && point.y >= dock.y && point.y <= dock.y + dock.h + 2) return null;
   const boxes = [
     { id: "projects", x: L.lighthouse.x - 8, y: L.lighthouse.base - 110, w: 48, h: 122 },
-    { id: "interests", x: L.house.x - 6, y: L.house.base - 52, w: 48, h: 64 },
-    { id: "intro", x: L.boat.x - 2, y: L.boat.y - 1, w: L.boat.w + 4, h: L.boat.h + 3 },
+    { id: "interests", x: L.house.x - 6, y: L.house.base - 60, w: 50, h: 72 },
+    { id: "intro", x: L.boat.x - 2, y: L.boat.y - L.boat.mast, w: L.boat.w + 4, h: L.boat.h + L.boat.mast + 2 },
   ];
   for (const box of boxes) {
     if (point.x >= box.x && point.x <= box.x + box.w && point.y >= box.y && point.y <= box.y + box.h) {
@@ -597,7 +599,7 @@ document.addEventListener("visibilitychange", () => {
 });
 
 function pokeFire() {
-  state.poke = 0.8;
+  state.poke = 1.05;
   sound.poke();
 }
 

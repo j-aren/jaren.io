@@ -6,6 +6,7 @@ import {
   drawDock,
   drawEyes,
   drawHouse,
+  drawHouseSmoke,
   drawMoonReflection,
   createFire,
   drawFirepit,
@@ -39,12 +40,12 @@ function layoutFor(w, h) {
 
   const house = {
     x: Math.round(clamp(portrait ? w * 0.70 : w * 0.76, 8, w - 44)),
-    base: Math.round(clamp(portrait ? fireY + 18 : fireY + 4, horizon + 56, h - 36)),
+    base: Math.round(clamp(portrait ? fireY + 12 : fireY - 2, horizon + 62, h - 36)),
   };
 
   const shoreBase = Math.round(w * 0.36);
   const shoreRight = Math.round(w * 0.46);
-  const waterTop = Math.round(h * 0.72);
+  const waterTop = Math.round(h * (portrait ? 0.66 : 0.72));
   const layout = {
     portrait,
     w,
@@ -57,7 +58,7 @@ function layoutFor(w, h) {
     fire: { x: fireX, y: fireY },
     house,
     moon: {
-      x: Math.round(clamp(portrait ? w * 0.22 : w * 0.18, 24, 80)),
+      x: Math.round(clamp(portrait ? w * 0.16 : w * 0.16, 22, 72)),
       y: Math.round(clamp(horizon * 0.42, 28, 58)),
     },
     eyes: [
@@ -68,19 +69,20 @@ function layoutFor(w, h) {
     beamReach: Math.round(clamp(Math.min(w, h) * 0.55, 90, 220)),
   };
 
-  const boatY = portrait ? Math.round(h * 0.86) : fireY + 36;
+  const boatY = portrait ? Math.round(h * 0.78) : fireY + 48;
   const shore = shoreAt(layout, boatY);
   const dock = {
-    x: Math.max(8, shore - 34),
-    y: boatY - 2,
-    w: 40,
+    x: Math.max(6, shore - (portrait ? 40 : 54)),
+    y: boatY - 16,
+    w: portrait ? 48 : 64,
     h: 8,
   };
   const boat = {
-    x: dock.x + 2,
-    y: dock.y + dock.h + 2,
-    w: 44,
-    h: 16,
+    x: Math.max(8, dock.x - 6),
+    y: dock.y + dock.h + 12,
+    w: portrait ? 52 : 66,
+    h: portrait ? 18 : 20,
+    mast: portrait ? 34 : 42,
   };
   layout.dock = dock;
   layout.boat = boat;
@@ -93,51 +95,66 @@ function layoutFor(w, h) {
   const shoreLanding = shore + 14;
   layout.shoreLanding = { x: shoreLanding, y: dock.y + 4 };
   layout.lamp = { x: layout.lighthouse.x + 16, y: layout.lighthouse.base - 82 };
-  layout.spawn = { x: boat.x + 16, y: boat.y + 10 };
+  layout.spawn = { x: boat.x + 16, y: boat.y + 11 };
   layout.fronts = {
     projects: { x: layout.lighthouse.x + 16, y: layout.lighthouse.base + 8 },
     interests: { x: house.x + 18, y: house.base + 10 },
-    intro: { x: boat.x + 18, y: boat.y + 10 },
+    intro: { x: boat.x + 16, y: boat.y + 11 },
     fire: { x: fireX, y: fireY + 28 },
   };
   layout.signs = {
-    intro: { x: boat.x + 14, y: Math.max(10, boat.y - 52) },
+    intro: { x: boat.x + 18, y: Math.max(10, boat.y - boat.mast - 18) },
     projects: { x: layout.lighthouse.x + (portrait ? 28 : 16), y: Math.max(36, layout.lighthouse.base - 114) },
-    interests: { x: house.x + 18, y: Math.max(36, house.base - 68) },
+    interests: { x: house.x + 18, y: Math.max(36, house.base - (portrait ? 86 : 76)) },
   };
   return layout;
 }
 
 function stampEllipse(dirt, w, h, cx, cy, rx, ry) {
-  const x0 = Math.max(0, Math.floor(cx - rx - 2));
-  const x1 = Math.min(w - 1, Math.ceil(cx + rx + 2));
-  const y0 = Math.max(0, Math.floor(cy - ry - 2));
-  const y1 = Math.min(h - 1, Math.ceil(cy + ry + 2));
+  const x0 = Math.max(0, Math.floor(cx - rx - 4));
+  const x1 = Math.min(w - 1, Math.ceil(cx + rx + 4));
+  const y0 = Math.max(0, Math.floor(cy - ry - 4));
+  const y1 = Math.min(h - 1, Math.ceil(cy + ry + 4));
   for (let y = y0; y <= y1; y++) {
     for (let x = x0; x <= x1; x++) {
-      const dx = (x - cx) / rx;
-      const dy = (y - cy) / ry;
-      if (dx * dx + dy * dy <= 1.02) dirt[y * w + x] = 1;
+      const wobble = 0.84 + hashLite(x >> 1, y >> 1) * 0.24;
+      const dx = (x - cx) / (rx * wobble);
+      const dy = (y - cy) / (ry * wobble);
+      if (dx * dx + dy * dy <= 1) dirt[y * w + x] = 1;
     }
   }
 }
 
-function stampPath(dirt, w, h, ax, ay, bx, by, radius) {
-  const steps = Math.ceil(Math.hypot(bx - ax, by - ay)) + 1;
+function hashLite(x, y) {
+  const n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453;
+  return n - Math.floor(n);
+}
+
+function stampTrail(dirt, w, h, ax, ay, bx, by, bend, radius) {
+  const mx = (ax + bx) * 0.5 + bend;
+  const my = (ay + by) * 0.5 - Math.abs(bend) * 0.25;
+  const steps = Math.ceil(Math.hypot(bx - ax, by - ay) * 1.6) + 2;
+  let prev = null;
   for (let i = 0; i <= steps; i++) {
     const t = i / steps;
-    const cx = ax + (bx - ax) * t;
-    const cy = ay + (by - ay) * t;
-    const r = radius;
-    const x0 = Math.max(0, Math.floor(cx - r - 1));
-    const x1 = Math.min(w - 1, Math.ceil(cx + r + 1));
-    const y0 = Math.max(0, Math.floor(cy - r - 1));
-    const y1 = Math.min(h - 1, Math.ceil(cy + r + 1));
-    for (let y = y0; y <= y1; y++) {
-      for (let x = x0; x <= x1; x++) {
-        if (Math.hypot(x - cx, y - cy) <= r) dirt[y * w + x] = 1;
-      }
+    const u = 1 - t;
+    const cx = u * u * ax + 2 * u * t * mx + t * t * bx;
+    const cy = u * u * ay + 2 * u * t * my + t * t * by;
+    const tx = prev ? cx - prev.x : bx - ax;
+    const ty = prev ? cy - prev.y : by - ay;
+    const len = Math.hypot(tx, ty) || 1;
+    const nx = -ty / len;
+    const ny = tx / len;
+    const half = radius + (hashLite(Math.round(cx), Math.round(cy)) > 0.7 ? 1 : 0);
+    for (let s = -half; s <= half; s++) {
+      const edge = Math.abs(s) >= half - 1;
+      if (edge && hashLite(Math.round(cx + s), Math.round(cy)) > 0.62) continue;
+      const x = Math.round(cx + nx * s);
+      const y = Math.round(cy + ny * s);
+      if (x < 0 || y < 0 || x >= w || y >= h) continue;
+      if (dirt[y * w + x] !== 1) dirt[y * w + x] = 2;
     }
+    prev = { x: cx, y: cy };
   }
 }
 
@@ -165,37 +182,42 @@ function buildDirt(w, h, layout) {
   const c = layout.clearing;
   stampEllipse(dirt, w, h, c.x, c.y, c.rx, c.ry);
   stampEllipse(dirt, w, h, c.x, c.y + Math.round(c.ry * 0.3), Math.round(c.rx * 0.95), Math.round(c.ry * 0.9));
-  const pathR = Math.max(12, Math.round(Math.min(w, h) * 0.045));
+  const trailR = 12;
   const shore = layout.shoreLanding;
-  stampPath(dirt, w, h, c.x, c.y, shore.x, shore.y, pathR + 2);
-  stampPath(dirt, w, h, c.x - c.rx * 0.3, c.y - 6, layout.fronts.projects.x, layout.fronts.projects.y, Math.max(8, pathR - 2));
-  stampPath(dirt, w, h, c.x + c.rx * 0.45, c.y - 2, layout.fronts.interests.x, layout.fronts.interests.y, pathR);
-  stampEllipse(dirt, w, h, layout.fronts.projects.x, layout.fronts.projects.y, 11, 7);
-  stampEllipse(dirt, w, h, layout.fronts.interests.x, layout.fronts.interests.y, pathR + 2, pathR);
-  stampEllipse(dirt, w, h, shore.x, shore.y, pathR + 4, pathR + 2);
-  stampRect(dirt, w, h, layout.boat.x + 4, layout.boat.y + 3, layout.boat.w - 10, layout.boat.h - 5);
+  const dockEnd = { x: layout.dock.x + layout.dock.w - 2, y: layout.dock.y + 3 };
+  const exit = (tx, ty) => {
+    const ang = Math.atan2(ty - c.y, tx - c.x);
+    return { x: c.x + Math.cos(ang) * c.rx * 0.72, y: c.y + Math.sin(ang) * c.ry * 0.72 };
+  };
+  const dockExit = exit(dockEnd.x, dockEnd.y);
+  const lightExit = exit(layout.fronts.projects.x, layout.lighthouse.base);
+  const houseExit = exit(layout.house.x + 18, layout.house.base);
+  stampTrail(dirt, w, h, dockExit.x, dockExit.y, dockEnd.x, dockEnd.y, layout.portrait ? 7 : -5, trailR);
+  stampTrail(dirt, w, h, layout.lighthouse.x - 4, layout.dock.y - 2, layout.dock.x + 10, layout.dock.y + 3, 0, trailR);
+  stampTrail(dirt, w, h, lightExit.x, lightExit.y, layout.fronts.projects.x, layout.lighthouse.base + 1, -6, trailR);
+  stampTrail(dirt, w, h, houseExit.x, houseExit.y, layout.house.x + 18, layout.house.base + 1, 5, trailR);
+  stampRect(dirt, w, h, layout.boat.x + 6, layout.boat.y + 4, layout.boat.w - 12, layout.boat.h - 6);
   stampRect(dirt, w, h, layout.dock.x, layout.dock.y, layout.dock.w, layout.dock.h);
-  stampPath(dirt, w, h, layout.dock.x + layout.dock.w - 2, layout.dock.y + 3, shore.x, shore.y, 7);
-  stampPath(dirt, w, h, layout.boat.x + layout.boat.w * 0.5, layout.boat.y + 4, layout.dock.x + 8, layout.dock.y + 4, 5);
 
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
       if (!inWater(layout, x, y)) continue;
-      const onBoat = x >= layout.boat.x + 3 && x <= layout.boat.x + layout.boat.w - 4
-        && y >= layout.boat.y + 3 && y <= layout.boat.y + layout.boat.h - 2;
+      const onBoat = x >= layout.boat.x + 6 && x <= layout.boat.x + layout.boat.w - 6
+        && y >= layout.boat.y + 4 && y <= layout.boat.y + layout.boat.h - 3;
       const onDock = x >= layout.dock.x && x <= layout.dock.x + layout.dock.w
         && y >= layout.dock.y && y <= layout.dock.y + layout.dock.h;
       if (!onBoat && !onDock) dirt[y * w + x] = 0;
     }
   }
-  stampRect(dirt, w, h, layout.boat.x + 4, layout.boat.y + 3, layout.boat.w - 10, layout.boat.h - 5);
+  stampRect(dirt, w, h, layout.boat.x + 6, layout.boat.y + 4, layout.boat.w - 12, layout.boat.h - 6);
   stampRect(dirt, w, h, layout.dock.x, layout.dock.y, layout.dock.w, layout.dock.h);
-  stampEllipse(dirt, w, h, layout.shoreLanding.x, layout.shoreLanding.y, 14, 10);
+  stampRect(dirt, w, h, layout.boat.x + 12, layout.dock.y + 2, 10, layout.boat.y - layout.dock.y + 4);
+  stampTrail(dirt, w, h, layout.lighthouse.x + 2, layout.dock.y - 4, layout.dock.x + layout.dock.w - 4, layout.dock.y + 3, 0, trailR);
 
   clearBehind(dirt, w, h, layout.lighthouse.x - 2, layout.lighthouse.base, 34);
   clearBehind(dirt, w, h, layout.house.x, layout.house.base, 36);
-  stampEllipse(dirt, w, h, layout.fronts.projects.x, layout.lighthouse.base + 2, 12, 5);
-  stampEllipse(dirt, w, h, layout.fronts.interests.x, layout.house.base + 2, 14, 6);
+  stampTrail(dirt, w, h, layout.fronts.projects.x, layout.lighthouse.base - 1, layout.fronts.projects.x, layout.lighthouse.base + 2, 0, 8);
+  stampTrail(dirt, w, h, layout.house.x + 18, layout.house.base - 1, layout.house.x + 18, layout.house.base + 2, 0, 7);
   return dirt;
 }
 
@@ -218,7 +240,7 @@ export function createWorld(w, h) {
 
   const solids = [
     { x: layout.lighthouse.x + 4, y: layout.lighthouse.base - 64, w: 20, h: 66 },
-    { x: layout.house.x + 2, y: layout.house.base - 40, w: 32, h: 40 },
+    { x: layout.house.x + 1, y: layout.house.base - 48, w: 36, h: 48 },
     { x: layout.fire.x - 15, y: layout.fire.y - 7, w: 30, h: 18 },
   ];
 
@@ -243,7 +265,13 @@ function onDirt(world, x, y) {
   const ix = x | 0;
   const iy = y | 0;
   if (ix < 1 || iy < 1 || ix >= world.w - 1 || iy >= world.h - 1) return false;
-  return world.dirt[iy * world.w + ix] === 1;
+  if (world.dirt[iy * world.w + ix]) return true;
+  for (let oy = -1; oy <= 1; oy++) {
+    for (let ox = -1; ox <= 1; ox++) {
+      if (world.dirt[(iy + oy) * world.w + ix + ox]) return true;
+    }
+  }
+  return false;
 }
 
 function inSolid(world, x, y) {
@@ -353,6 +381,7 @@ export function drawFrame(ctx, world, state) {
 
   const nearHouse = Math.hypot(state.player.x - layout.fronts.interests.x, state.player.y - layout.fronts.interests.y) < 30;
   if (nearHouse) drawHouse(ctx, layout.house, true);
+  drawHouseSmoke(ctx, layout.house, state.time, state.reduced);
   const sprites = [
     { y: state.player.y, draw: () => drawHero(ctx, state.player.x, state.player.y - (state.player.hop || 0), state.player.face, state.player.frame, state.player.moving, state.time, state.player.burn || 0) },
     { y: layout.fire.y + 8, draw: () => drawFlame(ctx, world.fire, layout.fire.x, layout.fire.y, state.time, state.poke > 0, state.reduced) },
