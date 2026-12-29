@@ -4,6 +4,95 @@ const FILES = {
   interests: "content/interests.json",
 };
 
+const THEME_COLORS = {
+  light: "#f3eee4",
+  dark: "#1c1814",
+};
+
+function readStoredTheme() {
+  try {
+    const stored = localStorage.getItem("theme");
+    return stored === "light" || stored === "dark" ? stored : null;
+  } catch {
+    return null;
+  }
+}
+
+function systemTheme() {
+  return window.matchMedia("(prefers-color-scheme: dark)").matches
+    ? "dark"
+    : "light";
+}
+
+function activeTheme() {
+  return document.documentElement.getAttribute("data-theme") || systemTheme();
+}
+
+function syncThemeChrome(theme) {
+  document.documentElement.style.colorScheme = theme;
+  for (const meta of document.querySelectorAll('meta[name="theme-color"]')) {
+    meta.setAttribute("content", THEME_COLORS[theme]);
+  }
+  const iconHref = theme === "dark" ? "favicon-dark.svg" : "favicon.svg";
+  for (const icon of document.querySelectorAll('link[rel="icon"]')) {
+    icon.setAttribute("href", iconHref);
+    icon.removeAttribute("media");
+  }
+  const toggle = document.getElementById("theme-toggle");
+  if (toggle) {
+    const dark = theme === "dark";
+    toggle.setAttribute(
+      "aria-label",
+      dark ? "Switch to light theme" : "Switch to dark theme"
+    );
+    toggle.textContent = dark ? "Light" : "Dark";
+  }
+}
+
+function themedImage(path) {
+  if (
+    path === "assets/placeholders/project.svg" &&
+    activeTheme() === "dark"
+  ) {
+    return "assets/placeholders/project-dark.svg";
+  }
+  return path;
+}
+
+function syncProjectImages() {
+  for (const image of document.querySelectorAll("#project-list img[data-image]")) {
+    image.src = themedImage(image.getAttribute("data-image"));
+  }
+}
+
+function applyTheme(theme, persist) {
+  document.documentElement.setAttribute("data-theme", theme);
+  syncThemeChrome(theme);
+  syncProjectImages();
+  if (!persist) return;
+  try {
+    localStorage.setItem("theme", theme);
+  } catch {
+    // Storage can be blocked; the theme still applies for this visit.
+  }
+}
+
+function setupThemeToggle() {
+  const toggle = document.getElementById("theme-toggle");
+  if (!toggle) return;
+  syncThemeChrome(activeTheme());
+  toggle.addEventListener("click", () => {
+    applyTheme(activeTheme() === "dark" ? "light" : "dark", true);
+  });
+  window
+    .matchMedia("(prefers-color-scheme: dark)")
+    .addEventListener("change", () => {
+      if (!readStoredTheme()) applyTheme(systemTheme(), false);
+    });
+}
+
+setupThemeToggle();
+
 function showError(id, message) {
   const el = document.getElementById(id);
   el.hidden = false;
@@ -117,7 +206,8 @@ function renderProjects(data) {
       article.classList.add("has-image");
       const figure = document.createElement("figure");
       const image = document.createElement("img");
-      image.src = project.image;
+      image.setAttribute("data-image", project.image);
+      image.src = themedImage(project.image);
       image.alt = "";
       image.addEventListener("error", () => {
         figure.remove();
