@@ -386,7 +386,7 @@ function tick(now) {
     step(dt);
     touchFire();
     arrivePending();
-    updateDog(state.dog, dt, world.layout, state.player);
+    updateDog(state.dog, dt, world, state.player);
     if (ctx) drawFrame(ctx, world, state);
     setPrompt(nearestLandmark());
     syncSound();

@@ -515,6 +515,16 @@ export function drawFrame(ctx, world, state) {
   }
 
   applyFirelight(ctx, world.baked, state.time, state.reduced, world.fire.strength);
+  if (state.dog) {
+    drawDog(ctx, state.dog);
+    const cover = [];
+    if (layout.fire.y + 8 > state.dog.y) cover.push({ y: layout.fire.y + 8, draw: flame });
+    if (!seated && !onDock && !hoppingBoat && state.player.y > state.dog.y) {
+      cover.push({ y: state.player.y, draw: () => drawPlayer(false) });
+    }
+    cover.sort((a, b) => a.y - b.y);
+    for (const sprite of cover) sprite.draw();
+  }
   drawBeam(ctx, layout, state.time, state.reduced);
   drawMoon(ctx, layout.moon.x, layout.moon.y);
   drawSign(ctx, layout.signs.projects.x, layout.signs.projects.y, "Projects");
