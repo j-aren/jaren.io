@@ -144,6 +144,9 @@ function hitBuilding(point) {
 function walkTo(x, y, pending, avoidFire = true) {
   const goal = canStand(world, x, y) ? { x, y } : nearestOpen(world, x, y);
   state.path = findPath(world, state.player.x, state.player.y, goal.x, goal.y, avoidFire);
+  state.walkGoal = goal;
+  state.avoidFire = avoidFire;
+  state.stall = 0;
   state.pending = pending || null;
 }
 
@@ -394,6 +397,20 @@ function tick(now) {
   requestAnimationFrame(tick);
 }
 
+function clearWalk(player, target) {
+  const dist = Math.hypot(target.x - player.x, target.y - player.y);
+  const steps = Math.max(1, Math.ceil(dist / 2));
+  const box = world.solids[2];
+  for (let i = 1; i <= steps; i++) {
+    const t = i / steps;
+    const x = player.x + (target.x - player.x) * t;
+    const y = player.y + (target.y - player.y) * t;
+    if (!canStand(world, x, y)) return false;
+    if (x > box.x - 10 && x < box.x + box.w + 10 && y > box.y - 4 && y < box.y + box.h + 10) return false;
+  }
+  return true;
+}
+
 function slideTo(nx, ny) {
   const player = state.player;
   if (canStand(world, nx, ny)) {
@@ -401,12 +418,12 @@ function slideTo(nx, ny) {
     player.y = ny;
     return;
   }
-  if (canStand(world, nx, player.y)) {
+  if (nx !== player.x && canStand(world, nx, player.y)) {
     player.x = nx;
     player.vy *= 0.35;
     return;
   }
-  if (canStand(world, player.x, ny)) {
+  if (ny !== player.y && canStand(world, player.x, ny)) {
     player.y = ny;
     player.vx *= 0.35;
     return;
@@ -414,21 +431,35 @@ function slideTo(nx, ny) {
   const sx = nx - player.x;
   const sy = ny - player.y;
   for (const part of [0.5, 0.25]) {
-    if (canStand(world, player.x + sx * part, player.y)) {
+    if (sx !== 0 && canStand(world, player.x + sx * part, player.y)) {
       player.x += sx * part;
       return;
     }
-    if (canStand(world, player.x, player.y + sy * part)) {
+    if (sy !== 0 && canStand(world, player.x, player.y + sy * part)) {
       player.y += sy * part;
       return;
     }
   }
   const reach = Math.max(1, Math.hypot(sx, sy));
   for (let dist = reach; dist >= 0.4; dist -= 0.4) {
-    for (const side of [0, 1, -1, 2, -2]) {
+    for (const side of [0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5]) {
       const px = player.x + (sx / reach) * dist + (-sy / reach) * side;
       const py = player.y + (sy / reach) * dist + (sx / reach) * side;
       if (canStand(world, px, py)) {
+        player.x = px;
+        player.y = py;
+        return;
+      }
+    }
+  }
+  for (let radius = 1; radius <= 8; radius++) {
+    for (let oy = -radius; oy <= radius; oy++) {
+      for (let ox = -radius; ox <= radius; ox++) {
+        if (ox === 0 && oy === 0) continue;
+        const px = player.x + ox;
+        const py = player.y + oy;
+        if (!canStand(world, px, py)) continue;
+        if (ox * sx + oy * sy <= 0) continue;
         player.x = px;
         player.y = py;
         return;
@@ -470,6 +501,7 @@ function touchFire() {
   if (state.burnLock || state.hopping) return;
   state.burnLock = true;
   state.path = [];
+  const resumePending = state.pending;
   state.pending = null;
   sound.burn();
   player.burn = reduced ? 0.7 : 0.45;
@@ -478,7 +510,7 @@ function touchFire() {
   player.vy = 0;
   if (reduced) return;
   const land = landAwayFromFire();
-  state.hopping = { t: 0, x0: player.x, y0: player.y, x1: land.x, y1: land.y };
+  state.hopping = { t: 0, x0: player.x, y0: player.y, x1: land.x, y1: land.y, resume: state.walkGoal || null, pending: resumePending };
 }
 
 function step(dt) {
@@ -515,6 +547,7 @@ function step(dt) {
         player.x = open.x;
         player.y = open.y;
       }
+      if (hop.resume) walkTo(hop.resume.x, hop.resume.y, hop.pending || null, state.avoidFire !== false);
     }
     return;
   }
@@ -542,12 +575,25 @@ function step(dt) {
     const len = Math.hypot(ax, ay);
     wishX = (ax / len) * 62;
     wishY = (ay / len) * 62;
+    const clearing = world.layout.clearing;
+    const dock = world.layout.dock;
+    const onDock = player.x >= dock.x && player.x <= dock.x + dock.w && player.y >= dock.y && player.y <= dock.y + dock.h;
+    if (ax < 0 && ay === 0 && !onDock && player.x < clearing.x && player.y > clearing.y && player.y < dock.y + dock.h) {
+      const tx = dock.x + dock.w - 2;
+      const ty = dock.y + 4;
+      const dx = tx - player.x;
+      const dy = ty - player.y;
+      const dist = Math.hypot(dx, dy) || 1;
+      wishX = (dx / dist) * 62;
+      wishY = (dy / dist) * 62;
+    }
   } else if (state.path.length) {
+    while (state.path.length > 1 && clearWalk(player, state.path[1])) state.path.shift();
     const target = state.path[0];
     const dx = target.x - player.x;
     const dy = target.y - player.y;
     const dist = Math.hypot(dx, dy);
-    if (dist < 2.2) state.path.shift();
+    if (dist < 3.2) state.path.shift();
     else {
       wishX = (dx / dist) * 62;
       wishY = (dy / dist) * 62;
@@ -564,7 +610,19 @@ function step(dt) {
     player.vy = (player.vy / speed) * max;
   }
 
+  const beforeX = player.x;
+  const beforeY = player.y;
   slideTo(player.x + player.vx * dt, player.y + player.vy * dt);
+  if (state.path.length) {
+    const moved = Math.hypot(player.x - beforeX, player.y - beforeY);
+    state.stall = moved < 0.15 ? (state.stall || 0) + dt : 0;
+    if (state.stall > 0.2) {
+      const goal = state.walkGoal || state.path[state.path.length - 1];
+      if (state.path.length > 1) state.path.shift();
+      else state.path = findPath(world, player.x, player.y, goal.x, goal.y, state.avoidFire !== false);
+      state.stall = 0;
+    }
+  }
 
   player.moving = Math.hypot(player.vx, player.vy) > 4;
   if (player.moving) {

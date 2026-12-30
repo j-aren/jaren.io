@@ -95,7 +95,7 @@ function layoutFor(w, h) {
   const lightShore = shoreAt(layout, lightY);
   layout.lighthouse = {
     x: Math.round(clamp(portrait ? 10 : lightShore + 2, 6, w - 42)),
-    base: Math.round(clamp(portrait ? layout.waterTop - 6 : lightY, horizon + 100, h - 28)),
+    base: Math.round(Math.min(clamp(portrait ? layout.waterTop - 6 : lightY, horizon + 100, h - 28), dock.y - 14)),
   };
   const shoreLanding = shore + 14;
   layout.shoreLanding = { x: shoreLanding, y: dock.y + 4 };
@@ -133,6 +133,27 @@ function stampEllipse(dirt, w, h, cx, cy, rx, ry) {
 function hashLite(x, y) {
   const n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453;
   return n - Math.floor(n);
+}
+
+function stampTrailLand(dirt, w, h, layout, ax, ay, bx, by, radius) {
+  const steps = Math.ceil(Math.hypot(bx - ax, by - ay) * 1.6) + 2;
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    const cx = ax + (bx - ax) * t;
+    const cy = ay + (by - ay) * t;
+    for (let oy = -radius; oy <= radius; oy++) {
+      for (let ox = -radius; ox <= radius; ox++) {
+        if (ox * ox + oy * oy > radius * radius) continue;
+        const x = Math.round(cx + ox);
+        const y = Math.round(cy + oy);
+        if (x < 0 || y < 0 || x >= w || y >= h) continue;
+        const dock = layout.dock;
+        const onDock = x >= dock.x && x <= dock.x + dock.w && y >= dock.y && y <= dock.y + dock.h;
+        if (inWater(layout, x, y) && !onDock) continue;
+        if (dirt[y * w + x] !== 1) dirt[y * w + x] = 2;
+      }
+    }
+  }
 }
 
 function stampTrail(dirt, w, h, ax, ay, bx, by, bend, radius) {
@@ -188,16 +209,15 @@ function buildDirt(w, h, layout) {
   stampEllipse(dirt, w, h, c.x, c.y, c.rx, c.ry);
   stampEllipse(dirt, w, h, c.x, c.y + Math.round(c.ry * 0.3), Math.round(c.rx * 0.95), Math.round(c.ry * 0.9));
   const trailR = 10;
+  const dockR = 16;
   const shore = layout.shoreLanding;
-  const dockEnd = { x: layout.dock.x + layout.dock.w - 2, y: layout.dock.y + 3 };
-  const exit = (tx, ty) => {
-    const ang = Math.atan2(ty - c.y, tx - c.x);
-    return { x: c.x + Math.cos(ang) * c.rx * 0.72, y: c.y + Math.sin(ang) * c.ry * 0.72 };
-  };
-  const dockExit = exit(dockEnd.x, dockEnd.y);
-  const lightExit = exit(layout.fronts.projects.x, layout.lighthouse.base);
-  stampTrail(dirt, w, h, dockExit.x, dockExit.y, dockEnd.x, dockEnd.y, layout.portrait ? 7 : -5, trailR);
-  stampTrail(dirt, w, h, layout.lighthouse.x - 4, layout.dock.y - 2, layout.dock.x + 10, layout.dock.y + 3, 0, trailR);
+  const dockMouth = { x: layout.dock.x + layout.dock.w - 1, y: layout.dock.y + 4 };
+  const dockExit = { x: c.x - c.rx * 0.78, y: c.y + c.ry * 0.7 };
+  const lightAng = Math.atan2(layout.lighthouse.base - c.y, layout.fronts.projects.x - c.x);
+  const lightExit = { x: c.x + Math.cos(lightAng) * c.rx * 0.72, y: c.y + Math.sin(lightAng) * c.ry * 0.72 };
+  stampEllipse(dirt, w, h, dockExit.x, dockExit.y, dockR + 10, dockR + 4);
+  stampTrailLand(dirt, w, h, layout, dockExit.x, dockExit.y, shore.x, shore.y, dockR);
+  stampTrailLand(dirt, w, h, layout, shore.x, shore.y, dockMouth.x, dockMouth.y, dockR);
   stampTrail(dirt, w, h, lightExit.x, lightExit.y, layout.fronts.projects.x, layout.lighthouse.base + 1, -6, trailR);
   stampRect(dirt, w, h, layout.dock.x, layout.dock.y, layout.dock.w, layout.dock.h);
 
@@ -210,9 +230,19 @@ function buildDirt(w, h, layout) {
     }
   }
   stampRect(dirt, w, h, layout.dock.x, layout.dock.y, layout.dock.w, layout.dock.h);
-  stampTrail(dirt, w, h, layout.lighthouse.x + 2, layout.dock.y - 4, layout.dock.x + layout.dock.w - 4, layout.dock.y + 3, 0, trailR);
+  stampTrailLand(dirt, w, h, layout, shore.x, shore.y, dockMouth.x, dockMouth.y, dockR);
+  stampRect(dirt, w, h, layout.dock.x, layout.dock.y, layout.dock.w, layout.dock.h);
+  for (let y = layout.dock.y; y <= layout.dock.y + layout.dock.h; y++) {
+    for (let x = layout.dock.x; x <= Math.min(w - 1, layout.dock.x + layout.dock.w + 8); x++) {
+      if (x < 0 || y < 0) continue;
+      if (dirt[y * w + x] !== 1) dirt[y * w + x] = 2;
+    }
+  }
 
   clearBehind(dirt, w, h, layout.lighthouse.x - 2, layout.lighthouse.base, 34);
+  stampTrailLand(dirt, w, h, layout, dockExit.x, dockExit.y, shore.x, shore.y, dockR);
+  stampTrailLand(dirt, w, h, layout, shore.x, shore.y, dockMouth.x, dockMouth.y, dockR);
+  stampRect(dirt, w, h, layout.dock.x, layout.dock.y, layout.dock.w, layout.dock.h);
   clearBehind(dirt, w, h, layout.house.x, layout.house.base, 36);
   stampTrail(dirt, w, h, layout.fronts.projects.x, layout.lighthouse.base - 1, layout.fronts.projects.x, layout.lighthouse.base + 2, 0, 8);
   const doorX = layout.house.x + 19;
@@ -235,6 +265,7 @@ export function createWorld(w, h) {
   h = Math.max(140, h | 0);
   const layout = layoutFor(w, h);
   const dirt = buildDirt(w, h, layout);
+  layout.walk = walkShapes(layout);
 
   const bg = makeCanvas(w, h);
   const ctx = bg.getContext("2d");
@@ -270,6 +301,59 @@ export function createWorld(w, h) {
   return world;
 }
 
+function walkShapes(layout) {
+  const c = layout.clearing;
+  const dock = layout.dock;
+  const dockMouth = { x: dock.x + dock.w - 1, y: dock.y + 4 };
+  const dockExit = { x: c.x - c.rx * 0.78, y: c.y + c.ry * 0.7 };
+  const houseR = layout.portrait ? 8 : 7;
+  const houseStart = { x: c.x + c.rx - 1, y: c.y + c.ry * (layout.portrait ? 0.42 : 0.34) };
+  const lightAng = Math.atan2(layout.fronts.projects.y - c.y, layout.fronts.projects.x - c.x);
+  const lightExit = { x: c.x + Math.cos(lightAng) * c.rx * 0.62, y: c.y + Math.sin(lightAng) * c.ry * 0.78 };
+  return {
+    ellipses: [
+      { x: c.x, y: c.y, rx: c.rx + 3, ry: c.ry + 3 },
+      { x: c.x, y: c.y + Math.round(c.ry * 0.3), rx: Math.round(c.rx * 0.95) + 3, ry: Math.round(c.ry * 0.9) + 3 },
+      { x: dockExit.x, y: dockExit.y, rx: 18, ry: 16 },
+    ],
+    capsules: [
+      { ax: dockExit.x, ay: dockExit.y, bx: layout.shoreLanding.x, by: layout.shoreLanding.y, r: 17 },
+      { ax: layout.shoreLanding.x, ay: layout.shoreLanding.y, bx: dock.x + dock.w, by: dock.y + 4, r: 12 },
+      { ax: dock.x + dock.w - 2, ay: dock.y + 4, bx: dock.x + dock.w + 10, by: dock.y + 4, r: 8 },
+      { ax: lightExit.x, ay: lightExit.y, bx: layout.fronts.projects.x, by: layout.lighthouse.base + 2, r: 8 },
+      { ax: layout.fronts.projects.x, ay: layout.lighthouse.base - 1, bx: layout.fronts.projects.x, by: layout.lighthouse.base + 3, r: 9 },
+      { ax: houseStart.x, ay: houseStart.y, bx: layout.house.x + 19, by: layout.house.base + 4, r: houseR + 3 },
+      { ax: layout.house.x - 2, ay: layout.house.base + 4, bx: layout.house.x + 24, by: layout.house.base + 4, r: houseR + 2 },
+    ],
+    dock,
+  };
+}
+
+function inCapsule(x, y, cap) {
+  const dx = cap.bx - cap.ax;
+  const dy = cap.by - cap.ay;
+  const len = dx * dx + dy * dy || 1;
+  let t = ((x - cap.ax) * dx + (y - cap.ay) * dy) / len;
+  t = Math.max(0, Math.min(1, t));
+  const px = cap.ax + dx * t;
+  const py = cap.ay + dy * t;
+  return Math.hypot(x - px, y - py) <= cap.r;
+}
+
+function onWalk(world, x, y) {
+  const walk = world.layout.walk;
+  if (!walk) return false;
+  for (const e of walk.ellipses) {
+    const dx = (x - e.x) / e.rx;
+    const dy = (y - e.y) / e.ry;
+    if (dx * dx + dy * dy <= 1) return true;
+  }
+  for (const cap of walk.capsules) if (inCapsule(x, y, cap)) return true;
+  const dock = walk.dock;
+  if (x >= dock.x - 1 && x <= dock.x + dock.w + 1 && y >= dock.y - 1 && y <= dock.y + dock.h + 1) return true;
+  return false;
+}
+
 function onDirt(world, x, y) {
   const ix = x | 0;
   const iy = y | 0;
@@ -296,7 +380,7 @@ export function canStand(world, x, y) {
     const onDock = x >= dock.x && x <= dock.x + dock.w && y >= dock.y && y <= dock.y + dock.h;
     if (!onDock) return false;
   }
-  if (!onDirt(world, x, y)) return false;
+  if (!onWalk(world, x, y)) return false;
   if (inSolid(world, x, y)) return false;
   return true;
 }
@@ -341,11 +425,11 @@ function canPath(world, x, y, avoidFire) {
   if (!canStand(world, x, y)) return false;
   if (!avoidFire) return true;
   const box = world.solids[2];
-  return !(x > box.x - 14 && x < box.x + box.w + 14 && y > box.y - 10 && y < box.y + box.h + 14);
+  return !(x > box.x - 9 && x < box.x + box.w + 9 && y > box.y - 3 && y < box.y + box.h + 9);
 }
 
 export function findPath(world, sx, sy, tx, ty, avoidFire = true) {
-  const cell = 4;
+  const cell = 2;
   const goalPoint = canStand(world, tx, ty) ? { x: tx, y: ty } : nearestOpen(world, tx, ty);
   const start = standCell(world, sx, sy, cell, avoidFire);
   const goal = standCell(world, goalPoint.x, goalPoint.y, cell, avoidFire);
