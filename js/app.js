@@ -1,4 +1,5 @@
 import { loadContent, isHttpUrl, isLocalPath } from "./content.js";
+import { createSound } from "./sound.js";
 import { canStand, createWorld, drawFrame, findPath, nearestOpen } from "./world.js";
 
 const canvas = document.getElementById("scene");
@@ -10,6 +11,8 @@ const dialogTitle = document.getElementById("dialog-title");
 const dialogBody = document.getElementById("dialog-body");
 const dialogClose = document.getElementById("dialog-close");
 const hintEl = document.querySelector(".hint");
+const soundToggle = document.getElementById("sound-toggle");
+const sound = createSound();
 
 const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 const coarse = window.matchMedia("(pointer: coarse)").matches;
@@ -21,6 +24,7 @@ const state = {
   path: [],
   pending: null,
   burnLock: false,
+  seated: false,
   player: { x: 0, y: 0, vx: 0, vy: 0, face: "down", frame: 0, moving: false, hop: 0, burn: 0, smoke: 0 },
 };
 
@@ -32,7 +36,7 @@ let last = performance.now();
 let frames = 0;
 let fpsStamp = performance.now();
 let pixel = 2;
-window.jarenCampfire = { fps: 0, player: state.player, world: null, pixel: 2 };
+window.jarenCampfire = { fps: 0, player: state.player, world: null, pixel: 2, sound };
 
 function choosePixel() {
   const cssW = window.innerWidth;
@@ -67,6 +71,9 @@ function resize() {
   if (!player.x || !prev) {
     player.x = world.layout.spawn.x;
     player.y = world.layout.spawn.y;
+  } else if (state.seated) {
+    player.x = world.layout.seat.x;
+    player.y = world.layout.seat.y;
   } else if (!canStand(world, player.x, player.y)) {
     const open = nearestOpen(world, player.x, player.y);
     player.x = open.x;
@@ -82,14 +89,14 @@ function landmarks() {
   return [
     { id: "projects", x: F.projects.x, y: F.projects.y, label: "Open" },
     { id: "interests", x: F.interests.x, y: F.interests.y, label: "Open" },
-    { id: "intro", x: F.intro.x, y: F.intro.y, label: "Read" },
+    { id: "intro", x: F.intro.x, y: F.intro.y, label: "Open" },
     { id: "fire", x: F.fire.x, y: F.fire.y, label: "Poke" },
   ];
 }
 
 function nearestLandmark() {
   let best = null;
-  let bestD = 26;
+  let bestD = 30;
   for (const mark of landmarks()) {
     const d = Math.hypot(state.player.x - mark.x, state.player.y - mark.y);
     if (d < bestD) {
@@ -119,10 +126,12 @@ function screenToWorld(clientX, clientY) {
 
 function hitBuilding(point) {
   const L = world.layout;
+  const dock = L.dock;
+  if (point.x >= dock.x && point.x <= dock.x + dock.w && point.y >= dock.y && point.y <= dock.y + dock.h + 2) return null;
   const boxes = [
-    { id: "projects", x: L.tower.x - 6, y: L.tower.base - 110, w: 44, h: 118 },
-    { id: "interests", x: L.shop.x - 10, y: L.shop.base - 80, w: 70, h: 88 },
-    { id: "intro", x: L.board.x - 4, y: L.board.base - 54, w: 32, h: 62 },
+    { id: "projects", x: L.lighthouse.x - 8, y: L.lighthouse.base - 110, w: 48, h: 122 },
+    { id: "interests", x: L.house.x - 6, y: L.house.base - 60, w: 50, h: 72 },
+    { id: "intro", x: L.boat.x - 2, y: L.boat.y - L.boat.mast, w: L.boat.w + 4, h: L.boat.h + L.boat.mast + 2 },
   ];
   for (const box of boxes) {
     if (point.x >= box.x && point.x <= box.x + box.w && point.y >= box.y && point.y <= box.y + box.h) {
@@ -135,7 +144,51 @@ function hitBuilding(point) {
 function walkTo(x, y, pending, avoidFire = true) {
   const goal = canStand(world, x, y) ? { x, y } : nearestOpen(world, x, y);
   state.path = findPath(world, state.player.x, state.player.y, goal.x, goal.y, avoidFire);
+  state.walkGoal = goal;
+  state.avoidFire = avoidFire;
+  state.stall = 0;
   state.pending = pending || null;
+}
+
+function atBoard() {
+  const board = world.layout.board;
+  return Math.hypot(state.player.x - board.x, state.player.y - board.y) < 8;
+}
+
+function hopBoat(toSeat) {
+  const from = toSeat ? world.layout.board : world.layout.seat;
+  const to = toSeat ? world.layout.seat : world.layout.board;
+  state.path = [];
+  state.player.vx = 0;
+  state.player.vy = 0;
+  if (reduced) {
+    state.player.x = to.x;
+    state.player.y = to.y;
+    state.player.hop = 0;
+    state.seated = toSeat;
+    state.hopping = null;
+    if (toSeat && state.pending === "intro") {
+      state.pending = null;
+      openPanel("intro", true);
+    }
+    return;
+  }
+  state.hopping = { t: 0, dur: 0.3, boat: true, seat: toSeat, x0: from.x, y0: from.y, x1: to.x, y1: to.y };
+  state.player.x = from.x;
+  state.player.y = from.y;
+}
+
+function requestBoard() {
+  if (state.seated) {
+    openPanel("intro", true);
+    return;
+  }
+  if (atBoard()) {
+    state.pending = "intro";
+    hopBoat(true);
+    return;
+  }
+  walkTo(world.layout.board.x, world.layout.board.y, "intro");
 }
 
 function arrivePending() {
@@ -145,11 +198,20 @@ function arrivePending() {
     state.pending = null;
     return;
   }
+  if (state.pending === "intro") {
+    if (state.seated) {
+      state.pending = null;
+      openPanel("intro", true);
+    } else if (atBoard() && !state.hopping) {
+      hopBoat(true);
+    }
+    return;
+  }
   if (Math.hypot(state.player.x - mark.x, state.player.y - mark.y) < 16) {
     const id = state.pending;
     state.pending = null;
     state.path = [];
-    if (id === "fire") state.poke = 0.8;
+    if (id === "fire") pokeFire();
     else openPanel(id, true);
   }
 }
@@ -158,6 +220,7 @@ function openPanel(id, push) {
   if (!content) return;
   lastFocus = document.activeElement;
   dialog.hidden = false;
+  dialog.classList.toggle("interests", id === "interests");
   dialogTitle.textContent = id === "projects" ? "Projects" : id === "interests" ? "Interests" : content.site.owner || "Javi";
   dialogBody.replaceChildren();
   if (id === "intro") {
@@ -165,10 +228,17 @@ function openPanel(id, push) {
   } else if (id === "projects") {
     dialogBody.append(projectList(content.projects.projects || []));
   } else if (id === "interests") {
-    dialogBody.append(interestList(content.interests.interests || []));
+    dialogBody.append(interestMenu(content.interests.interests || []));
   }
-  dialogClose.focus();
+  if (id === "interests") {
+    const first = dialogBody.querySelector("button");
+    if (first) first.focus();
+    else dialogClose.focus();
+  } else dialogClose.focus();
   if (push) history.pushState({ panel: id }, "", "#" + id);
+  requestAnimationFrame(() => {
+    dialog.classList.toggle("scrolls", dialogBody.scrollHeight > dialogBody.clientHeight + 2);
+  });
 }
 
 function closePanel(fromPop) {
@@ -215,15 +285,55 @@ function interestList(interests) {
     title.className = "entry-title";
     title.textContent = interest.name;
     item.append(title);
-    if (interest.note) {
-      const note = document.createElement("p");
-      note.className = "muted";
-      note.textContent = interest.note;
-      item.append(note);
-    }
     list.append(item);
   }
   return list;
+}
+
+let menuIndex = 0;
+
+function interestMenu(interests) {
+  menuIndex = 0;
+  const list = document.createElement("ul");
+  list.className = "interest-menu";
+  list.setAttribute("role", "listbox");
+  list.setAttribute("aria-label", "Interests");
+  interests.forEach((interest, index) => {
+    const item = document.createElement("li");
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = interest.name;
+    button.setAttribute("role", "option");
+    button.addEventListener("mouseenter", () => setMenuIndex(index, dialogBody, true));
+    button.addEventListener("click", () => setMenuIndex(index, dialogBody, true));
+    item.append(button);
+    list.append(item);
+  });
+  setMenuIndex(0, list);
+  return list;
+}
+
+function setMenuIndex(index, root = dialogBody, announce = false) {
+  const buttons = [...root.querySelectorAll(".interest-menu button")];
+  if (!buttons.length) return;
+  const next = (index + buttons.length) % buttons.length;
+  if (announce && next !== menuIndex) sound.menu();
+  menuIndex = next;
+  buttons.forEach((button, i) => {
+    const on = i === menuIndex;
+    button.classList.toggle("is-active", on);
+    button.setAttribute("aria-selected", on ? "true" : "false");
+  });
+}
+
+function menuColumns() {
+  return window.innerWidth >= 900 ? 7 : 1;
+}
+
+function moveMenu(delta) {
+  setMenuIndex(menuIndex + delta, dialogBody, true);
+  const buttons = [...dialogBody.querySelectorAll(".interest-menu button")];
+  if (buttons[menuIndex]) buttons[menuIndex].focus();
 }
 
 function introParagraphs(text) {
@@ -267,6 +377,7 @@ function tick(now) {
   last = now;
   if (!document.hidden) {
     state.time += dt;
+    state.dt = dt;
     if (state.poke > 0) state.poke -= dt;
     if (state.player.burn > 0) state.player.burn = Math.max(0, state.player.burn - dt);
     if (state.player.smoke > 0) state.player.smoke = Math.max(0, state.player.smoke - dt);
@@ -275,6 +386,7 @@ function tick(now) {
     arrivePending();
     if (ctx) drawFrame(ctx, world, state);
     setPrompt(nearestLandmark());
+    syncSound();
     frames += 1;
     if (now - fpsStamp >= 1000) {
       window.jarenCampfire.fps = frames;
@@ -285,6 +397,20 @@ function tick(now) {
   requestAnimationFrame(tick);
 }
 
+function clearWalk(player, target) {
+  const dist = Math.hypot(target.x - player.x, target.y - player.y);
+  const steps = Math.max(1, Math.ceil(dist / 2));
+  const box = world.solids[2];
+  for (let i = 1; i <= steps; i++) {
+    const t = i / steps;
+    const x = player.x + (target.x - player.x) * t;
+    const y = player.y + (target.y - player.y) * t;
+    if (!canStand(world, x, y)) return false;
+    if (x > box.x - 10 && x < box.x + box.w + 10 && y > box.y - 4 && y < box.y + box.h + 10) return false;
+  }
+  return true;
+}
+
 function slideTo(nx, ny) {
   const player = state.player;
   if (canStand(world, nx, ny)) {
@@ -292,12 +418,12 @@ function slideTo(nx, ny) {
     player.y = ny;
     return;
   }
-  if (canStand(world, nx, player.y)) {
+  if (nx !== player.x && canStand(world, nx, player.y)) {
     player.x = nx;
     player.vy *= 0.35;
     return;
   }
-  if (canStand(world, player.x, ny)) {
+  if (ny !== player.y && canStand(world, player.x, ny)) {
     player.y = ny;
     player.vx *= 0.35;
     return;
@@ -305,21 +431,35 @@ function slideTo(nx, ny) {
   const sx = nx - player.x;
   const sy = ny - player.y;
   for (const part of [0.5, 0.25]) {
-    if (canStand(world, player.x + sx * part, player.y)) {
+    if (sx !== 0 && canStand(world, player.x + sx * part, player.y)) {
       player.x += sx * part;
       return;
     }
-    if (canStand(world, player.x, player.y + sy * part)) {
+    if (sy !== 0 && canStand(world, player.x, player.y + sy * part)) {
       player.y += sy * part;
       return;
     }
   }
   const reach = Math.max(1, Math.hypot(sx, sy));
   for (let dist = reach; dist >= 0.4; dist -= 0.4) {
-    for (const side of [0, 1, -1, 2, -2]) {
+    for (const side of [0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5]) {
       const px = player.x + (sx / reach) * dist + (-sy / reach) * side;
       const py = player.y + (sy / reach) * dist + (sx / reach) * side;
       if (canStand(world, px, py)) {
+        player.x = px;
+        player.y = py;
+        return;
+      }
+    }
+  }
+  for (let radius = 1; radius <= 8; radius++) {
+    for (let oy = -radius; oy <= radius; oy++) {
+      for (let ox = -radius; ox <= radius; ox++) {
+        if (ox === 0 && oy === 0) continue;
+        const px = player.x + ox;
+        const py = player.y + oy;
+        if (!canStand(world, px, py)) continue;
+        if (ox * sx + oy * sy <= 0) continue;
         player.x = px;
         player.y = py;
         return;
@@ -331,7 +471,7 @@ function slideTo(nx, ny) {
 }
 
 function touchingFire() {
-  const box = world.solids[3];
+  const box = world.solids[2];
   const player = state.player;
   return player.x > box.x - 8 && player.x < box.x + box.w + 8 && player.y > box.y - 2 && player.y < box.y + box.h + 8;
 }
@@ -361,14 +501,16 @@ function touchFire() {
   if (state.burnLock || state.hopping) return;
   state.burnLock = true;
   state.path = [];
+  const resumePending = state.pending;
   state.pending = null;
+  sound.burn();
   player.burn = reduced ? 0.7 : 0.45;
   player.smoke = reduced ? 0.5 : 0.9;
   player.vx = 0;
   player.vy = 0;
   if (reduced) return;
   const land = landAwayFromFire();
-  state.hopping = { t: 0, x0: player.x, y0: player.y, x1: land.x, y1: land.y };
+  state.hopping = { t: 0, x0: player.x, y0: player.y, x1: land.x, y1: land.y, resume: state.walkGoal || null, pending: resumePending };
 }
 
 function step(dt) {
@@ -376,7 +518,7 @@ function step(dt) {
   if (state.hopping) {
     const hop = state.hopping;
     hop.t += dt;
-    const u = Math.min(1, hop.t / 0.28);
+    const u = Math.min(1, hop.t / (hop.dur || 0.28));
     player.x = hop.x0 + (hop.x1 - hop.x0) * u;
     player.y = hop.y0 + (hop.y1 - hop.y0) * u;
     player.hop = Math.sin(u * Math.PI) * 7;
@@ -388,12 +530,30 @@ function step(dt) {
       player.hop = 0;
       player.moving = false;
       state.hopping = null;
+      if (hop.boat) {
+        state.seated = !!hop.seat;
+        if (state.seated && state.pending === "intro") {
+          state.pending = null;
+          openPanel("intro", true);
+        } else if (!state.seated && state.afterHop) {
+          const next = state.afterHop;
+          state.afterHop = null;
+          walkTo(next.x, next.y, next.pending || null);
+        }
+        return;
+      }
       if (!canStand(world, player.x, player.y)) {
         const open = nearestOpen(world, player.x, player.y);
         player.x = open.x;
         player.y = open.y;
       }
+      if (hop.resume) walkTo(hop.resume.x, hop.resume.y, hop.pending || null, state.avoidFire !== false);
     }
+    return;
+  }
+  if (!dialog.hidden) return;
+  if (state.seated) {
+    if (keys.size) hopBoat(false);
     return;
   }
   let ax = 0;
@@ -408,15 +568,32 @@ function step(dt) {
   if (ax || ay) {
     state.path = [];
     state.pending = null;
+    if (ay > 0 && atBoard()) {
+      hopBoat(true);
+      return;
+    }
     const len = Math.hypot(ax, ay);
     wishX = (ax / len) * 62;
     wishY = (ay / len) * 62;
+    const clearing = world.layout.clearing;
+    const dock = world.layout.dock;
+    const onDock = player.x >= dock.x && player.x <= dock.x + dock.w && player.y >= dock.y && player.y <= dock.y + dock.h;
+    if (ax < 0 && ay === 0 && !onDock && player.x < clearing.x && player.y > clearing.y && player.y < dock.y + dock.h) {
+      const tx = dock.x + dock.w - 2;
+      const ty = dock.y + 4;
+      const dx = tx - player.x;
+      const dy = ty - player.y;
+      const dist = Math.hypot(dx, dy) || 1;
+      wishX = (dx / dist) * 62;
+      wishY = (dy / dist) * 62;
+    }
   } else if (state.path.length) {
+    while (state.path.length > 1 && clearWalk(player, state.path[1])) state.path.shift();
     const target = state.path[0];
     const dx = target.x - player.x;
     const dy = target.y - player.y;
     const dist = Math.hypot(dx, dy);
-    if (dist < 2.2) state.path.shift();
+    if (dist < 3.2) state.path.shift();
     else {
       wishX = (dx / dist) * 62;
       wishY = (dy / dist) * 62;
@@ -433,7 +610,19 @@ function step(dt) {
     player.vy = (player.vy / speed) * max;
   }
 
+  const beforeX = player.x;
+  const beforeY = player.y;
   slideTo(player.x + player.vx * dt, player.y + player.vy * dt);
+  if (state.path.length) {
+    const moved = Math.hypot(player.x - beforeX, player.y - beforeY);
+    state.stall = moved < 0.15 ? (state.stall || 0) + dt : 0;
+    if (state.stall > 0.2) {
+      const goal = state.walkGoal || state.path[state.path.length - 1];
+      if (state.path.length > 1) state.path.shift();
+      else state.path = findPath(world, player.x, player.y, goal.x, goal.y, state.avoidFire !== false);
+      state.stall = 0;
+    }
+  }
 
   player.moving = Math.hypot(player.vx, player.vy) > 4;
   if (player.moving) {
@@ -450,11 +639,20 @@ canvas.addEventListener("pointerdown", (event) => {
   const point = screenToWorld(event.clientX, event.clientY);
   const fire = world.layout.fire;
   if (Math.hypot(point.x - fire.x, point.y - fire.y) < 16) {
-    state.poke = 0.8;
+    pokeFire();
     walkTo(fire.x, fire.y + 2, null, false);
     return;
   }
+  if (state.seated) {
+    state.afterHop = { x: point.x, y: point.y };
+    hopBoat(false);
+    return;
+  }
   const building = hitBuilding(point);
+  if (building === "intro") {
+    requestBoard();
+    return;
+  }
   if (building) {
     const front = world.layout.fronts[building];
     walkTo(front.x, front.y, building);
@@ -469,11 +667,34 @@ window.addEventListener("keydown", (event) => {
     if (event.target === canvas || event.target === document.body) event.preventDefault();
   }
   if (key === "escape") closePanel(false);
+  if (!dialog.hidden && dialog.classList.contains("interests")) {
+    if (key === "arrowup" || key === "w") {
+      event.preventDefault();
+      moveMenu(-1);
+      return;
+    }
+    if (key === "arrowdown" || key === "s") {
+      event.preventDefault();
+      moveMenu(1);
+      return;
+    }
+    if (key === "arrowright" || key === "d") {
+      event.preventDefault();
+      moveMenu(menuColumns());
+      return;
+    }
+    if (key === "arrowleft" || key === "a") {
+      event.preventDefault();
+      moveMenu(-menuColumns());
+      return;
+    }
+  }
   if ((key === "e" || key === "enter" || key === " ") && dialog.hidden) {
     const mark = world ? nearestLandmark() : null;
     if (mark) {
       event.preventDefault();
-      if (mark.id === "fire") state.poke = 0.8;
+      if (mark.id === "fire") pokeFire();
+      else if (mark.id === "intro") requestBoard();
       else openPanel(mark.id, true);
     }
   }
@@ -500,7 +721,8 @@ dialog.addEventListener("keydown", (event) => {
 for (const link of document.querySelectorAll("[data-panel]")) {
   link.addEventListener("click", (event) => {
     event.preventDefault();
-    openPanel(link.dataset.panel, true);
+    if (link.dataset.panel === "intro") requestBoard();
+    else openPanel(link.dataset.panel, true);
   });
 }
 
@@ -516,7 +738,46 @@ window.addEventListener("resize", () => {
 });
 document.addEventListener("visibilitychange", () => {
   last = performance.now();
+  sound.setHidden(document.hidden);
 });
+
+function pokeFire() {
+  state.poke = 0.8;
+  sound.poke();
+}
+
+function onBoat() {
+  if (!world) return false;
+  const boat = world.layout.boat;
+  const player = state.player;
+  return !!state.seated;
+}
+
+function syncSound() {
+  if (!world) return;
+  sound.update(state.player, world.layout, state.player.moving, onBoat());
+}
+
+function paintSoundButton() {
+  if (!soundToggle) return;
+  soundToggle.setAttribute("aria-pressed", sound.enabled ? "true" : "false");
+  soundToggle.setAttribute("aria-label", sound.enabled ? "Sound on" : "Sound off");
+  soundToggle.classList.toggle("is-off", !sound.enabled);
+}
+
+function unlockSound() {
+  sound.unlock();
+}
+
+window.addEventListener("pointerdown", unlockSound);
+window.addEventListener("keydown", unlockSound);
+if (soundToggle) {
+  soundToggle.addEventListener("click", () => {
+    sound.setEnabled(!sound.enabled);
+    paintSoundButton();
+  });
+}
+paintSoundButton();
 
 function setHint() {
   if (!hintEl) return;

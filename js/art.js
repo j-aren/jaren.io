@@ -174,17 +174,6 @@ function pine(ctx, x, base, h, shade) {
   }
 }
 
-function roundTree(ctx, x, base, h) {
-  px(ctx, x, base - 10, PAL.trunk, 2, 10);
-  const cy = base - h + 8;
-  for (let y = -10; y <= 8; y++) {
-    for (let xoff = -12; xoff <= 12; xoff++) {
-      if (Math.hypot(xoff * 0.85, y) > 10) continue;
-      px(ctx, x + xoff, cy + y, xoff < -3 ? PAL.pineHi : PAL.pine1);
-    }
-  }
-}
-
 export function drawForest(ctx, w, horizon, ground) {
   for (let x = 0; x < w; x++) {
     const hill = horizon - 10 + Math.round(Math.sin(x * 0.025) * 6 + Math.sin(x * 0.06) * 2);
@@ -211,9 +200,6 @@ export function drawForest(ctx, w, horizon, ground) {
     }
     x += 11 + ((hash(x, 13) * 10) | 0);
   }
-  roundTree(ctx, (w * 0.28) | 0, horizon + 36, 34);
-  roundTree(ctx, (w * 0.74) | 0, horizon + 34, 30);
-
   for (let y = horizon - 4; y < horizon + 22; y++) {
     const fade = 1 - Math.abs(y - (horizon + 8)) / 18;
     for (let x = 0; x < w; x++) {
@@ -223,20 +209,50 @@ export function drawForest(ctx, w, horizon, ground) {
   }
 }
 
+function clearingDistance(dirt, w, h, x, y) {
+  let best = 18;
+  for (let oy = -16; oy <= 16; oy++) {
+    const yy = y + oy;
+    if (yy < 0 || yy >= h) continue;
+    for (let ox = -16; ox <= 16; ox++) {
+      const xx = x + ox;
+      if (xx < 0 || xx >= w) continue;
+      if (dirt[yy * w + xx] !== 1) continue;
+      const d = Math.hypot(ox, oy);
+      if (d < best) best = d;
+    }
+  }
+  return best;
+}
+
 export function drawGround(ctx, w, h, horizon, dirt) {
   for (let y = horizon; y < h; y++) {
     for (let x = 0; x < w; x++) {
       const onDirt = dirt[y * w + x];
       if (onDirt) {
-        const n = hash(x >> 1, y >> 1);
-        let col = n > 0.78 ? PAL.dirt1 : n > 0.18 ? PAL.dirt0 : PAL.dirt2;
         const edge = (x > 0 && !dirt[y * w + x - 1])
           || (x < w - 1 && !dirt[y * w + x + 1])
           || (y > 0 && !dirt[(y - 1) * w + x])
           || (y < h - 1 && !dirt[(y + 1) * w + x]);
-        if (edge) col = PAL.dirtEdge;
-        else if (hash(x >> 2, y >> 2) > 0.78) col = PAL.dirt1;
+        if (edge && hash(x, y) > 0.78) {
+          px(ctx, x, y, hash(x, y + 2) > 0.5 ? PAL.grass1 : PAL.grass0);
+          continue;
+        }
+        const n = hash(x >> 1, y >> 1);
+        let col = n > 0.78 ? PAL.dirt1 : n > 0.18 ? PAL.dirt0 : PAL.dirt2;
+          if (onDirt === 2) {
+          const fade = Math.min(1, clearingDistance(dirt, w, h, x, y) / 8);
+          if (fade < 0.35) col = n > 0.7 ? PAL.dirt1 : n > 0.25 ? PAL.dirt0 : PAL.dirt2;
+          else col = fade < 0.7 ? "#5a4030" : "#4a3426";
+          if (fade > 0.55 && hash(x, y) > 0.94) col = "#3e2c20";
+        } else if (hash(x >> 2, y >> 2) > 0.78) col = PAL.dirt1;
         px(ctx, x, y, col);
+        if (onDirt === 2 && !edge && hash(x * 5, y * 7) > 0.955 && hash(x, y + 9) > 0.55) {
+          px(ctx, x - 1, y, "#5c564c", 7, 3);
+          px(ctx, x, y, "#d2c8b4", 5, 1);
+          px(ctx, x, y + 1, "#9a9284", 5, 1);
+          px(ctx, x + 1, y + 2, "#4a453e", 4, 1);
+        }
       } else {
         const clump = hash(x >> 2, y >> 2);
         let col = PAL.grass0;
@@ -249,96 +265,521 @@ export function drawGround(ctx, w, h, horizon, dirt) {
           px(ctx, x, y - 1, PAL.grass2);
           px(ctx, x + 1, y, PAL.grass1);
         }
+        const beside = (x > 0 && dirt[y * w + x - 1] === 2) || (x < w - 1 && dirt[y * w + x + 1] === 2)
+          || (y > 0 && dirt[(y - 1) * w + x] === 2) || (y < h - 1 && dirt[(y + 1) * w + x] === 2);
+        if (beside && hash(x, y + 7) > 0.82) {
+          px(ctx, x, y - 1, PAL.grass2);
+          px(ctx, x + 1, y, PAL.grass1);
+        }
       }
     }
   }
 }
 
-export function drawTower(ctx, x, base, fireX) {
-  const face = fireX >= x + 15 ? 1 : -1;
-  px(ctx, x - 3, base - 1, "#080c0a", 36, 3);
-  px(ctx, x, base - 78, PAL.slate, 30, 78);
-  px(ctx, x, base - 78, face < 0 ? "#6a5848" : PAL.slateHi, 3, 78);
-  px(ctx, x + 27, base - 78, face > 0 ? "#6a4a32" : "#242a34", 3, 78);
-  for (let y = base - 74; y < base - 4; y += 6) {
-    px(ctx, x + 3, y, "#2a3140", 24, 1);
+export function shoreAt(layout, y) {
+  const wobble = Math.round(Math.sin(y * 0.05) * 6 + Math.sin(y * 0.013) * 3);
+  if (layout.portrait) {
+    const along = Math.max(0, y - layout.waterTop);
+    const taper = along < 22 ? Math.round((22 - along) * 0.7) : 0;
+    return layout.shoreRight + wobble - taper;
   }
-  px(ctx, x - 2, base - 86, PAL.slateHi, 8, 10);
-  px(ctx, x + 8, base - 82, PAL.slate, 7, 6);
-  px(ctx, x + 16, base - 88, "#5a6474", 8, 12);
-  px(ctx, x + 25, base - 83, PAL.slate, 7, 7);
-  px(ctx, x + 10, base - 50, "#1a100a", 10, 14);
-  px(ctx, x + 12, base - 48, PAL.glow, 6, 10);
-  px(ctx, x + 14, base - 46, "#fff1c4", 2, 3);
-  px(ctx, x + 9, base - 20, "#120c0a", 12, 20);
-  px(ctx, x + 11, base - 18, PAL.woodDim, 8, 18);
-  px(ctx, x + 16, base - 10, "#d7b57a", 1, 2);
-  px(ctx, x + 2, base - 8, "#1a281c", 3, 6);
+  const along = Math.max(0, y - layout.horizon);
+  const taper = along < 26 ? Math.round((26 - along) * 0.85) : 0;
+  return layout.shoreBase + wobble - taper;
 }
 
-export function drawWorkshop(ctx, x, base, fireX) {
-  const face = fireX <= x + 25 ? -1 : 1;
-  px(ctx, x - 5, base - 1, "#080c0a", 60, 3);
-  px(ctx, x, base - 34, PAL.wood, 50, 34);
-  px(ctx, x, base - 34, face < 0 ? "#8a6240" : "#7a5640", 3, 34);
-  px(ctx, x + 47, base - 34, face > 0 ? "#8a5a38" : PAL.woodDim, 3, 34);
-  for (let i = 1; i < 6; i++) px(ctx, x + i * 8, base - 32, PAL.woodDim, 1, 30);
-  for (let i = 0; i < 18; i++) {
-    px(ctx, x - 6 + i, base - 34 - i, i % 2 ? PAL.roof : "#4a2a22", 62 - i * 2, 1);
+export function inWater(layout, x, y) {
+  if (y < layout.horizon) return false;
+  if (layout.portrait) {
+    const along = x;
+    const top = layout.waterTop + Math.round(Math.sin(x * 0.06) * 2);
+    return y >= top && x <= shoreAt(layout, y);
   }
-  px(ctx, x + 36, base - 58, "#3e3a36", 8, 18);
-  px(ctx, x + 35, base - 60, "#524c46", 10, 3);
-  px(ctx, x + 7, base - 24, "#1a1008", 14, 12);
-  px(ctx, x + 9, base - 22, PAL.glow, 10, 8);
-  px(ctx, x + 28, base - 20, "#1a100c", 12, 20);
-  px(ctx, x + 30, base - 18, PAL.woodDim, 8, 18);
-  px(ctx, x - 10, base - 6, PAL.wood, 10, 2);
-  px(ctx, x - 9, base - 9, "#5a3a28", 8, 2);
+  return x <= shoreAt(layout, y);
 }
 
-export function drawBoard(ctx, x, base) {
-  px(ctx, x - 2, base - 1, "rgba(0,0,0,0.45)", 28, 3);
-  px(ctx, x + 2, base, "#0a0c0a", 20, 2);
-  px(ctx, x + 4, base - 18, PAL.woodDim, 3, 18);
-  px(ctx, x + 17, base - 18, PAL.woodDim, 3, 18);
-  px(ctx, x + 4, base - 18, PAL.woodHi, 1, 18);
-  px(ctx, x, base - 30, PAL.wood, 24, 14);
-  px(ctx, x, base - 30, PAL.woodHi, 24, 1);
-  px(ctx, x, base - 17, PAL.woodDim, 24, 1);
-  px(ctx, x - 2, base - 34, PAL.roof, 28, 4);
-  px(ctx, x - 1, base - 36, "#5a3428", 26, 2);
-  px(ctx, x + 2, base - 27, "#e6d7b4", 6, 8);
-  px(ctx, x + 10, base - 26, "#dccba8", 5, 7);
-  px(ctx, x + 16, base - 27, "#efe2c4", 5, 6);
-  px(ctx, x + 3, base - 25, "#8a4030", 1, 1);
-  px(ctx, x + 12, base - 24, "#8a4030", 1, 1);
+export function drawWater(ctx, w, h, layout) {
+  for (let y = layout.horizon; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      if (!inWater(layout, x, y)) continue;
+      const n = hash(x >> 1, y >> 1);
+      const band = Math.sin(x * 0.11 + y * 0.07) + Math.sin(y * 0.2);
+      let col = "#0b1724";
+      if (band > 0.7 || n > 0.78) col = "#13283a";
+      else if (band < -0.8 || n < 0.2) col = "#08121c";
+      if (hash(x, y) > 0.985) col = "#1c3a4c";
+      const wave = Math.sin(x * 0.09 + y * 0.33) + Math.sin(y * 0.17 - x * 0.04);
+      if (wave > 1.15) col = "#1a3c50";
+      else if (wave < -1.2) col = "#071018";
+      px(ctx, x, y, col);
+    }
+  }
+  for (let y = layout.horizon; y < h; y++) {
+    if (layout.portrait && y < layout.waterTop) continue;
+    const edge = shoreAt(layout, y);
+    px(ctx, edge - 2, y, "#1a3040");
+    px(ctx, edge - 1, y, "#2c4654");
+    px(ctx, edge, y, "#3d5560");
+    px(ctx, edge + 1, y, "#2a3a32");
+    px(ctx, edge + 2, y, "#3a3228");
+    if ((y & 2) === 0) px(ctx, edge - 3, y, "#4a6270");
+  }
+  if (layout.portrait) {
+    for (let x = 0; x < w; x++) {
+      const top = layout.waterTop + Math.round(Math.sin(x * 0.06) * 3);
+      if (x > shoreAt(layout, top) + 2) continue;
+      px(ctx, x, top - 1, "#3a3228");
+      px(ctx, x, top, "#3d5560");
+      if ((x & 2) === 0) px(ctx, x, top + 1, "#2c4654");
+    }
+  }
+}
+
+export function drawRipples(ctx, world, time, reduced) {
+  const { w, h, layout } = world;
+  const t = reduced ? 0 : time;
+  for (let i = 0; i < 28; i++) {
+    const y = layout.horizon + 10 + ((i * 17) % Math.max(12, h - layout.horizon - 16));
+    const drift = reduced ? 0 : Math.round(Math.sin(t * 0.9 + i) * 3);
+    const x = 6 + ((i * 29 + drift * 4) % Math.max(20, Math.floor(w * 0.42)));
+    if (!inWater(layout, x, y)) continue;
+    px(ctx, x, y, i % 2 ? "#1e4258" : "#163448", 5 + (i % 3), 1);
+    if (i % 3 === 0) px(ctx, x + 2, y + 1, "#0c1c28", 3, 1);
+  }
+}
+
+function coveredByScene(layout, x, y) {
+  const boat = layout.boat;
+  const dock = layout.dock;
+  if (boat && x >= boat.x - 4 && x <= boat.x + boat.w + 6 && y >= boat.y - boat.mast && y <= boat.y + boat.h + 4) return true;
+  if (dock && x >= dock.x - 2 && x <= dock.x + dock.w + 2 && y >= dock.y - 2 && y <= dock.y + dock.h + 8) return true;
+  const signs = layout.signs || {};
+  for (const key of ["intro", "projects", "interests"]) {
+    const sign = signs[key];
+    if (!sign) continue;
+    const label = key === "intro" ? "Intro" : key === "projects" ? "Projects" : "Interests";
+    const sw = label.length * 6 + 10;
+    if (x >= sign.x - sw / 2 - 1 && x <= sign.x + sw / 2 + 1 && y >= sign.y - 1 && y <= sign.y + 15) return true;
+  }
+  return false;
+}
+
+export function drawMoonReflection(ctx, layout, time, reduced) {
+  const moon = layout.moon;
+  const anchorX = layout.portrait ? Math.max(18, layout.boat.x + 8) : moon.x;
+  let top = layout.portrait ? layout.boat.y + layout.boat.h + 8 : layout.horizon + 40;
+  while (top < layout.h - 30 && !inWater(layout, anchorX, top)) top += 1;
+  const rows = 24;
+  for (let row = 0; row < rows; row++) {
+    if (row % 3 === 2) continue;
+    const stretch = row / rows;
+    const y = top + row + Math.round(stretch * 4);
+    const srcY = 12 - Math.round((row / rows) * 24);
+    const drift = reduced ? 0 : Math.sin(time * 0.9 + row * 0.7);
+    const shift = Math.round(drift * (1.2 + stretch * 1.6));
+    const wide = 1 + stretch * 0.18;
+    for (let x = -16; x <= 16; x++) {
+      const sx = x / wide;
+      const d = Math.hypot(sx + 1, srcY);
+      if (d > 12.2) continue;
+      if (Math.hypot(sx - 4, srcY + 0.5) < 9.4) continue;
+      const pxX = anchorX + x + shift;
+      if (y < 0 || y >= layout.h || !inWater(layout, pxX, y) || coveredByScene(layout, pxX, y)) continue;
+      const col = d > 10.6 ? "#3d5564" : "#6d8494";
+      px(ctx, pxX, y, col);
+    }
+  }
+}
+
+function ditherShadow(ctx, x, y, w, h) {
+  const x0 = Math.max(0, Math.round(x));
+  const y0 = Math.max(0, Math.round(y));
+  const x1 = Math.min(ctx.canvas.width, x0 + Math.round(w));
+  const y1 = Math.min(ctx.canvas.height, y0 + Math.round(h));
+  if (x1 <= x0 || y1 <= y0) return;
+  const image = ctx.getImageData(x0, y0, x1 - x0, y1 - y0);
+  const data = image.data;
+  for (let yy = 0; yy < y1 - y0; yy++) {
+    for (let xx = 0; xx < x1 - x0; xx++) {
+      if (((x0 + xx) + (y0 + yy)) & 1) continue;
+      const i = (yy * (x1 - x0) + xx) * 4;
+      data[i] = Math.round(data[i] * 0.62);
+      data[i + 1] = Math.round(data[i + 1] * 0.62);
+      data[i + 2] = Math.round(data[i + 2] * 0.7);
+    }
+  }
+  ctx.putImageData(image, x0, y0);
+}
+
+export function drawDock(ctx, dock) {
+  ditherShadow(ctx, dock.x + 1, dock.y + dock.h, dock.w - 2, 2);
+  for (let x = dock.x; x < dock.x + dock.w; x++) {
+    const plank = Math.floor((x - dock.x) / 4);
+    for (let y = dock.y; y < dock.y + dock.h; y++) {
+      const edge = y === dock.y || y === dock.y + dock.h - 1;
+      px(ctx, x, y, edge ? "#3e2a1c" : plank % 2 ? "#7a5438" : "#6a4630");
+    }
+    if ((x - dock.x) % 4 === 0) px(ctx, x, dock.y + 1, "#8d6844", 1, dock.h - 2);
+  }
+  const posts = [dock.x + 3, dock.x + Math.floor(dock.w * 0.45), dock.x + dock.w - 6];
+  for (const px0 of posts) {
+    px(ctx, px0, dock.y + dock.h, "#3a281c", 3, 7);
+    px(ctx, px0, dock.y + dock.h, "#5a4030", 1, 7);
+    px(ctx, px0 - 1, dock.y + dock.h + 6, "#163044", 5, 1);
+  }
+}
+
+function boatSheer(boat, col, y) {
+  const t = col / Math.max(1, boat.w - 1);
+  const smile = Math.sin(Math.min(1, t / 0.9) * Math.PI);
+  const bowLift = t > 0.78 ? Math.round(((t - 0.78) / 0.22) * 4) : 0;
+  const sternLift = t < 0.14 ? Math.round(((0.14 - t) / 0.14) * 2) : 0;
+  return y + 3 + Math.round(smile * 3) - bowLift - sternLift;
+}
+
+function boatBottom(boat, col, y) {
+  const t = col / Math.max(1, boat.w - 1);
+  const sheer = boatSheer(boat, col, y);
+  if (t > 0.9) return sheer + Math.max(0, Math.round((1 - t) / 0.1 * 2));
+  if (t < 0.07) return sheer + 5;
+  const belly = Math.sin(((t - 0.07) / 0.86) * Math.PI);
+  return sheer + 4 + Math.round(belly * (boat.h - 6));
+}
+
+function paintHull(ctx, boat, y, fromCol, toCol) {
+  for (let col = fromCol; col < toCol; col++) {
+    const sheer = boatSheer(boat, col, y);
+    const bottom = boatBottom(boat, col, y);
+    const thick = Math.max(1, bottom - sheer);
+    for (let yy = sheer; yy <= bottom; yy++) {
+      const along = (yy - sheer) / thick;
+      let plank = along < 0.22 ? "#8a5c3a" : along < 0.48 ? "#745034" : along < 0.74 ? "#63442c" : "#4a3224";
+      px(ctx, boat.x + col, yy, plank);
+    }
+    px(ctx, boat.x + col, sheer, "#e0c090");
+    for (const seam of [0.32, 0.55, 0.78]) {
+      const yy = sheer + Math.round(thick * seam);
+      if (yy > sheer && yy < bottom) px(ctx, boat.x + col, yy, "#3a281c");
+    }
+    px(ctx, boat.x + col, bottom, "#2a1c14");
+  }
+}
+
+export function drawBoatRig(ctx, boat, bob = 0) {
+  const { w } = boat;
+  const y = boat.y + bob;
+  for (let col = 3; col < w - 2; col++) {
+    const bottom = boatBottom(boat, col, y);
+    if (((boat.x + col) + bottom) % 2 === 0) px(ctx, boat.x + col, bottom + 1, "rgba(8,16,24,0.35)");
+    if ((col & 3) === 1) px(ctx, boat.x + col, bottom + 3, "#1a3344", 2, 1);
+  }
+  const mastCol = Math.round(w * 0.56);
+  const mastX = boat.x + mastCol;
+  const mastH = boat.mast;
+  const hullTop = boatSheer(boat, mastCol, y);
+  const mastFoot = hullTop + 3;
+  px(ctx, mastX, y - mastH, "#c4a46a", 2, mastFoot - (y - mastH));
+  const sailTop = y - mastH + 2;
+  const boomY = hullTop - 3;
+  const sailH = boomY - sailTop;
+  for (let row = 0; row <= sailH; row++) {
+    const t = row / Math.max(1, sailH);
+    const span = 2 + Math.round(Math.sin(Math.min(1, t * 1.05) * Math.PI * 0.5) * w * 0.32);
+    px(ctx, mastX + 2, sailTop + row, t < 0.12 ? "#f7f0de" : "#e7d7b6", span, 1);
+    px(ctx, mastX + 2 + span - 1, sailTop + row, "#cbb892");
+  }
+  px(ctx, mastX, boomY, "#8a6840", Math.round(w * 0.32) + 3, 2);
+  px(ctx, mastX, y - mastH, "#e6cc96", 2, mastFoot - (y - mastH));
+  px(ctx, mastX - 1, y - mastH - 1, "#8a6840", 4, 2);
+}
+
+export function drawBoatHull(ctx, boat, bob = 0) {
+  paintHull(ctx, boat, boat.y + bob, 0, boat.w);
+}
+
+export function drawLighthouse(ctx, x, base) {
+  px(ctx, x - 5, base + 1, "#1a2818", 3, 2);
+  px(ctx, x + 30, base, "#1c2c1a", 3, 2);
+  px(ctx, x - 7, base - 6, "#3a3834", 8, 5);
+  px(ctx, x - 2, base - 8, "#5a564e", 9, 6);
+  px(ctx, x + 8, base - 7, "#6a665c", 7, 4);
+  px(ctx, x + 16, base - 9, "#4a4842", 8, 6);
+  px(ctx, x + 24, base - 6, "#3a3834", 10, 5);
+  px(ctx, x + 4, base - 11, "#2e2c28", 22, 3);
+  px(ctx, x + 6, base - 12, "#6a665c", 4, 1);
+  for (let row = 0; row < 58; row++) {
+    const taper = Math.floor(row / 16);
+    const left = x + 7 + taper;
+    const width = 18 - taper * 2;
+    const yy = base - 12 - row;
+    const band = Math.floor(row / 8) % 2 === 0;
+    px(ctx, left, yy, band ? "#8a3834" : "#e4d8c4", width, 1);
+    px(ctx, left, yy, band ? "#a84840" : "#f2ead8", 2, 1);
+    px(ctx, left + width - 2, yy, band ? "#5a2424" : "#b8aa96", 2, 1);
+  }
+  px(ctx, x + 13, base - 22, "#2a2018", 6, 12);
+  px(ctx, x + 14, base - 20, "#1a1410", 4, 10);
+  px(ctx, x + 17, base - 16, "#d7b57a", 1, 2);
+  px(ctx, x + 12, base - 36, "#1a2430", 3, 5);
+  px(ctx, x + 13, base - 35, "#f0d090", 1, 2);
+  px(ctx, x + 17, base - 48, "#1a2430", 3, 4);
+  px(ctx, x + 4, base - 72, "#3a3834", 24, 3);
+  px(ctx, x + 5, base - 74, "#6a665c", 22, 2);
+  for (let i = 0; i < 6; i++) px(ctx, x + 6 + i * 4, base - 76, "#8a8478", 1, 3);
+  px(ctx, x + 8, base - 88, "#24303a", 16, 12);
+  px(ctx, x + 9, base - 86, "#ffe2a0", 6, 8);
+  px(ctx, x + 16, base - 86, "#fff1c4", 6, 8);
+  px(ctx, x + 14, base - 84, "#fff8dc", 2, 4);
+  px(ctx, x + 8, base - 88, "#1a2228", 1, 12);
+  px(ctx, x + 23, base - 88, "#1a2228", 1, 12);
+  px(ctx, x + 7, base - 91, "#3a3030", 18, 3);
+  px(ctx, x + 10, base - 95, "#2a2428", 12, 4);
+  px(ctx, x + 14, base - 98, "#c4a46a", 3, 3);
+}
+
+export function drawBeam(ctx, layout, time, reduced) {
+  const lamp = layout.lamp;
+  const sweep = reduced ? Math.PI * 0.95 : time * 0.22;
+  const reach = layout.beamReach;
+  ctx.save();
+  for (let i = 6; i < reach; i += 1) {
+    const half = 3 + Math.floor(i / 6);
+    const fade = 1 - i / reach;
+    const cx = lamp.x + Math.cos(sweep) * i;
+    const cy = lamp.y + Math.sin(sweep) * i * 0.48;
+    for (let s = -half; s <= half; s++) {
+      const edge = Math.abs(s) / half;
+      const x = Math.round(cx + Math.cos(sweep + Math.PI / 2) * s);
+      const y = Math.round(cy + Math.sin(sweep + Math.PI / 2) * s * 0.7);
+      if (x < 0 || y < 0 || x >= layout.w || y >= layout.h) continue;
+      if (edge > 0.55 && ((x + y) & 1) === 0) continue;
+      const alpha = (edge < 0.35 ? 0.22 : edge < 0.7 ? 0.12 : 0.05) * fade;
+      if (alpha < 0.02) continue;
+      ctx.fillStyle = "rgba(255, 226, 176," + alpha.toFixed(3) + ")";
+      ctx.fillRect(x, y, 1, 1);
+    }
+  }
+  ctx.restore();
+}
+
+export function drawHouse(ctx, house, near) {
+  const { x, base } = house;
+  ditherShadow(ctx, x + 1, base - 1, 36, 2);
+  px(ctx, x - 1, base - 2, "#1a2818", 4, 3);
+  px(ctx, x + 34, base - 2, "#1c2c1a", 5, 3);
+  px(ctx, x + 36, base - 4, "#243820", 3, 3);
+  px(ctx, x + 1, base - 34, "#4a3226", 36, 34);
+  for (let row = 0; row < 8; row++) px(ctx, x + 2, base - 32 + row * 4, "#3a281e", 34, 1);
+  px(ctx, x + 2, base - 33, "#6a4a36", 2, 32);
+  px(ctx, x + 34, base - 33, "#2e2018", 2, 32);
+  for (let row = 0; row < 7; row++) {
+    const yy = base - 34 - row * 2;
+    const inset = row;
+    px(ctx, x - 3 + inset, yy, row % 2 ? "#3a241c" : "#4a2e22", 42 - inset * 2, 2);
+    px(ctx, x - 3 + inset, yy, "#5a3a2a", 42 - inset * 2, 1);
+  }
+  px(ctx, x + 27, base - 54, "#3a3430", 6, 14);
+  px(ctx, x + 26, base - 56, "#524c46", 8, 2);
+  const glow = near ? "#ffe7b0" : "#e0b060";
+  const pane = near ? "#fff1c8" : "#f0c878";
+  for (const wx of [x + 6, x + 24]) {
+    px(ctx, wx, base - 26, "#1a100c", 9, 9);
+    px(ctx, wx + 1, base - 25, glow, 7, 7);
+    px(ctx, wx + 4, base - 25, "#6a4820", 1, 7);
+    px(ctx, wx + 1, base - 22, "#6a4820", 7, 1);
+    px(ctx, wx + 2, base - 24, pane, 1, 1);
+  }
+  px(ctx, x + 4, base + 1, "rgba(255, 186, 90, 0.16)", 12, 3);
+  px(ctx, x + 22, base + 1, "rgba(255, 186, 90, 0.16)", 12, 3);
+  px(ctx, x + 14, base - 18, "#c4a070", 10, 18);
+  px(ctx, x + 15, base - 17, near ? "#8a5a34" : "#a87448", 8, 17);
+  px(ctx, x + 16, base - 16, near ? "#6a4028" : "#8a5c38", 6, 15);
+  px(ctx, x + 20, base - 9, "#f0d8a0", 1, 2);
+  px(ctx, x + 13, base, "#6a6258", 12, 2);
+  px(ctx, x + 14, base + 2, "#4a453e", 10, 1);
+}
+
+export function drawHouseSmoke(ctx, house, time, reduced) {
+  const x = house.x + 30;
+  const base = house.base - 56;
+  const drift = reduced ? 0 : time;
+  for (let i = 0; i < 7; i++) {
+    const yy = base - i * 3 - (reduced ? 0 : Math.round((drift * 6 + i) % 3));
+    const xx = x + Math.round(Math.sin(drift * 1.3 + i * 0.8) * (reduced ? 0 : 1.4)) + (i > 3 ? 1 : 0);
+    const shade = i < 3 ? "rgba(168,164,156,0.55)" : "rgba(140,138,132,0.28)";
+    px(ctx, xx, yy, shade, i < 4 ? 2 : 1, 2);
+  }
+}
+
+const FIRE_W = 26;
+const FIRE_H = 42;
+const FIRE_PAL = [
+  null,
+  "#4a140c",
+  "#7a1c0c",
+  "#b02c10",
+  "#e04a14",
+  "#ff7a22",
+  "#ffb24a",
+  "#ffe2a0",
+  "#fff6d2",
+];
+
+export function createFire() {
+  const fire = {
+    w: FIRE_W,
+    h: FIRE_H,
+    heat: new Uint8Array(FIRE_W * FIRE_H),
+    cool: new Uint8Array(FIRE_W * FIRE_H),
+    acc: 0,
+    strength: 0.72,
+    sparks: [],
+    smoke: [],
+    seed: 1,
+  };
+  for (let i = 0; i < fire.cool.length; i++) fire.cool[i] = (hash(i, 3) * 3) | 0;
+  for (let n = 0; n < 18; n++) stepFire(fire, 1, false);
+  return fire;
+}
+
+function fireRand(fire) {
+  fire.seed = (fire.seed * 1664525 + 1013904223) >>> 0;
+  return fire.seed / 4294967296;
+}
+
+export function stepFire(fire, poke, reduced) {
+  const { w, h, heat } = fire;
+  if (reduced) {
+    fire.strength += (0.7 - fire.strength) * 0.08;
+    return;
+  }
+  for (let y = 0; y < h - 1; y++) {
+    for (let x = 0; x < w; x++) {
+      const src = heat[(y + 1) * w + x];
+      const decay = fire.cool[y * w + x] + (fireRand(fire) > 0.5 ? 1 : 0) + (y < 12 ? 1 : 0);
+      const lean = fire.lean || 0;
+      const windRoll = fireRand(fire);
+      const wind = windRoll < 0.28 + lean * 0.12 ? -1 : windRoll > 0.72 + lean * 0.12 ? 1 : 0;
+      const dx = Math.max(0, Math.min(w - 1, x + wind));
+      heat[y * w + dx] = Math.max(0, src - decay);
+    }
+  }
+  fire.lean = Math.sin((fire.phase = (fire.phase || 0) + 0.07)) ;
+  const base = poke ? 52 : 38;
+  for (let x = 0; x < w; x++) {
+    const tongue = x === 8 || x === 12 || x === 16;
+    const inBed = x > 6 && x < w - 7;
+    heat[(h - 1) * w + x] = inBed ? Math.min(56, base + (tongue ? 6 : 0) + ((fireRand(fire) * 5) | 0)) : 0;
+    heat[(h - 2) * w + x] = inBed ? Math.min(52, heat[(h - 1) * w + x] - (tongue ? 0 : 3)) : 0;
+    if (poke && inBed) heat[(h - 4) * w + x] = Math.max(heat[(h - 4) * w + x], 28);
+  }
+  let sum = 0;
+  for (let x = 4; x < w - 4; x++) sum += heat[(h - 3) * w + x];
+  const target = Math.min(1.08, sum / ((w - 8) * 36));
+  fire.strength += (target - fire.strength) * 0.18;
+
+  if (fireRand(fire) < (poke ? 0.8 : 0.18) && fire.sparks.length < 7) {
+    fire.sparks.push({
+      x: 10 + fireRand(fire) * 8,
+      y: h - 8 - fireRand(fire) * 6,
+      vx: (fireRand(fire) - 0.5) * 0.6,
+      vy: -0.45 - fireRand(fire) * 0.5,
+      life: 8 + fireRand(fire) * 8,
+    });
+  }
+  if (fireRand(fire) < 0.22 && fire.smoke.length < 4) {
+    fire.smoke.push({
+      x: 12 + fireRand(fire) * 5,
+      y: 8 + fireRand(fire) * 4,
+      life: 10 + fireRand(fire) * 8,
+    });
+  }
+  for (const spark of fire.sparks) {
+    spark.x += spark.vx;
+    spark.y += spark.vy;
+    spark.vy -= 0.01;
+    spark.life -= 1;
+  }
+  fire.sparks = fire.sparks.filter((spark) => spark.life > 0);
+  for (const puff of fire.smoke) {
+    puff.y -= 0.35;
+    puff.x += fireRand(fire) < 0.5 ? -0.15 : 0.15;
+    puff.life -= 1;
+  }
+  fire.smoke = fire.smoke.filter((puff) => puff.life > 0);
+}
+
+export function updateFire(fire, dt, poke, reduced) {
+  if (reduced) {
+    stepFire(fire, 0, true);
+    return;
+  }
+  fire.acc += dt;
+  const step = 1 / 14;
+  let guard = 0;
+  while (fire.acc >= step && guard < 3) {
+    fire.acc -= step;
+    stepFire(fire, poke, false);
+    guard += 1;
+  }
 }
 
 export function drawFirepit(ctx, x, y) {
-  px(ctx, x - 14, y + 8, "rgba(0,0,0,0.35)", 28, 3);
+  ditherShadow(ctx, x - 14, y + 10, 28, 2);
   const stones = [
-    [-12, 2], [-8, 6], [-2, 8], [4, 7], [10, 4], [12, -1], [7, -4], [0, -5], [-7, -4],
+    [-15, 4, 5, 3], [-10, 8, 5, 3], [-4, 10, 5, 3], [2, 10, 5, 3], [8, 8, 5, 3],
+    [13, 4, 5, 3], [14, -1, 4, 3], [10, -5, 5, 3], [3, -7, 5, 3], [-4, -7, 5, 3],
+    [-11, -5, 5, 3], [-16, -1, 4, 3],
   ];
-  for (const [dx, dy] of stones) {
-    px(ctx, x + dx, y + dy, PAL.stone, 4, 3);
+  for (const [dx, dy, sw, sh] of stones) {
+    px(ctx, x + dx, y + dy, PAL.stone, sw, sh);
     px(ctx, x + dx + 1, y + dy, PAL.stoneHi, 2, 1);
+    px(ctx, x + dx + 1, y + dy + sh - 1, "#8a5a38", sw - 2, 1);
   }
-  px(ctx, x - 8, y, PAL.woodDim, 16, 3);
-  px(ctx, x - 6, y - 2, "#3e2818", 12, 2);
-  px(ctx, x - 1, y - 3, PAL.wood, 3, 6);
 }
 
-export function drawFlame(ctx, x, y, time, poke) {
-  const f = Math.floor(time * (poke ? 12 : 7)) % 4;
-  const sway = [0, 1, 0, -1][f];
-  const h = (poke ? 20 : 15) + [0, 3, -1, 2][f];
-  for (let i = 0; i < h; i++) {
-    const t = i / h;
-    const half = Math.max(0, Math.round((1 - t) * (poke ? 7 : 5)));
-    const col = t > 0.72 ? PAL.fireHot : t > 0.38 ? PAL.fire : "#c44414";
-    px(ctx, x - half + (t > 0.4 ? sway : 0), y - 2 - i, col, half * 2 + 1, 1);
+export function drawFlame(ctx, fire, x, y, time, poke, reduced) {
+  const pulse = reduced ? 0.55 : 0.42 + Math.sin(time * 1.5) * 0.1;
+  const embers = [
+    [-5, 2], [-3, 3], [-1, 2], [1, 3], [3, 2], [5, 3], [-4, 1], [0, 1], [4, 1], [-2, 4], [2, 4],
+  ];
+  for (const [dx, dy] of embers) {
+    const hot = pulse > 0.5 || ((dx + dy) & 1) === 0;
+    px(ctx, x + dx, y + dy, hot ? "#ff7a22" : "#c44a14");
+    if (hot && dy < 3) px(ctx, x + dx, y + dy - 1, "#ffb24a");
   }
-  if (Math.floor(time * 9) % 3 === 0) px(ctx, x + sway, y - h - 2, "#ffd089");
+  const ox = Math.round(x - fire.w / 2);
+  const oy = Math.round(y + 3 - fire.h);
+  for (let row = 0; row < fire.h; row++) {
+    for (let col = 0; col < fire.w; col++) {
+      const heat = fire.heat[row * fire.w + col];
+      if (heat < 10) continue;
+      const left = col > 0 ? fire.heat[row * fire.w + col - 1] : 0;
+      const right = col < fire.w - 1 ? fire.heat[row * fire.w + col + 1] : 0;
+      if (heat < 16 && left < 10 && right < 10) continue;
+      const height = (fire.h - 1 - row) / fire.h;
+      let colr = "#7a1c0c";
+      if (height < 0.28 && heat > 28) colr = heat > 40 ? "#fff1c0" : "#ffe2a0";
+      else if (height < 0.5) colr = heat > 30 ? "#ffb24a" : "#ff7a22";
+      else if (height < 0.74) colr = heat > 22 ? "#e04a14" : "#b02c10";
+      else colr = heat > 18 ? "#b02c10" : "#7a1c0c";
+      px(ctx, ox + col, oy + row, colr);
+    }
+  }
+  if (!reduced) {
+    for (const spark of fire.sparks) {
+      px(ctx, Math.round(ox + spark.x), Math.round(oy + spark.y), spark.life > 6 ? "#ffe2a0" : "#ff9a32");
+    }
+    for (const puff of fire.smoke) {
+      if (puff.life < 3) continue;
+      ctx.fillStyle = "rgba(150,146,140,0.32)";
+      ctx.fillRect(Math.round(ox + puff.x), Math.round(oy + puff.y), 1, 2);
+    }
+  }
+  for (let i = 0; i < 16; i++) {
+    px(ctx, x - 10 + i, y + 3 - Math.round(i * 0.22), i < 2 || i > 13 ? "#1a100c" : "#8a5a38", 2, 2);
+    px(ctx, x - 8 + i, y + Math.round(i * 0.16), i < 2 || i > 13 ? "#24140e" : "#6a4630", 2, 2);
+  }
 }
 
 function textWidth(text, scale) {
@@ -371,13 +812,13 @@ export function drawSign(ctx, cx, top, text) {
   return { x, y: top, w, h };
 }
 
-export function drawHero(ctx, x, y, face, frame, moving, time, burn = 0) {
+export function drawHero(ctx, x, y, face, frame, moving, time, burn = 0, hideShadow = false) {
   const ox = Math.round(x) - 8;
   const oy = Math.round(y) - 26;
   const step = moving ? Math.floor(frame) % 4 : 0;
   const idle = !moving && Math.sin(time * 2.2) > 0.35 ? 1 : 0;
   const bob = moving && (step === 1 || step === 3) ? 1 : idle;
-  px(ctx, ox + 2, oy + 24, "rgba(0,0,0,0.4)", 12, 2);
+  if (!hideShadow) px(ctx, ox + 2, oy + 24, "rgba(0,0,0,0.4)", 12, 2);
 
   const leftLift = moving && (step === 1 || (face !== "down" && face !== "up" && step === 2)) ? 1 : 0;
   const rightLift = moving && (step === 3 || (face !== "down" && face !== "up" && step === 0)) ? 1 : 0;
@@ -492,11 +933,17 @@ export function bakeLightMaps(w, h, lights) {
   return flickers.map((flick) => paintLightMap(w, h, baked.fire, baked.rest, flick));
 }
 
-export function applyFirelight(ctx, maps, time, reduced) {
-  const flick = reduced ? 1 : Math.floor(time * 3.2) % maps.length;
+export function applyFirelight(ctx, maps, time, reduced, strength = 1) {
+  let flick = 1;
+  if (!reduced) {
+    if (strength < 0.62) flick = 0;
+    else if (strength < 0.74) flick = 3;
+    else if (strength < 0.88) flick = 1;
+    else flick = 2;
+  }
   ctx.save();
   ctx.globalCompositeOperation = "multiply";
-  ctx.drawImage(maps[reduced ? 1 : flick], 0, 0);
+  ctx.drawImage(maps[flick], 0, 0);
   ctx.restore();
 }
 
