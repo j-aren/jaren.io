@@ -1,3 +1,4 @@
+import { drawDog } from "./dog.js";
 import {
   applyFirelight,
   bakeLightMaps,
@@ -494,15 +495,23 @@ export function drawFrame(ctx, world, state) {
   drawBoatRig(ctx, boat, bob);
   if (seated || hoppingBoat) drawPlayer(true);
   drawBoatHull(ctx, boat, bob);
+  const flame = () => drawFlame(ctx, world.fire, layout.fire.x, layout.fire.y, state.time, state.poke > 0, state.reduced);
+  const dogSprite = state.dog ? [{ y: state.dog.y, draw: () => drawDog(ctx, state.dog) }] : [];
   if (!seated && !onDock && !hoppingBoat) {
     const sprites = [
       { y: state.player.y, draw: () => drawPlayer(false) },
-      { y: layout.fire.y + 8, draw: () => drawFlame(ctx, world.fire, layout.fire.x, layout.fire.y, state.time, state.poke > 0, state.reduced) },
+      { y: layout.fire.y + 8, draw: flame },
+      ...dogSprite,
     ];
     sprites.sort((a, b) => a.y - b.y);
     for (const sprite of sprites) sprite.draw();
   } else {
-    drawFlame(ctx, world.fire, layout.fire.x, layout.fire.y, state.time, state.poke > 0, state.reduced);
+    const sprites = [
+      { y: layout.fire.y + 8, draw: flame },
+      ...dogSprite,
+    ];
+    sprites.sort((a, b) => a.y - b.y);
+    for (const sprite of sprites) sprite.draw();
   }
 
   applyFirelight(ctx, world.baked, state.time, state.reduced, world.fire.strength);
