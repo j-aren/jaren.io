@@ -1,3 +1,4 @@
+import { drawDog } from "./dog.js";
 import {
   applyFirelight,
   bakeLightMaps,
@@ -494,18 +495,36 @@ export function drawFrame(ctx, world, state) {
   drawBoatRig(ctx, boat, bob);
   if (seated || hoppingBoat) drawPlayer(true);
   drawBoatHull(ctx, boat, bob);
+  const flame = () => drawFlame(ctx, world.fire, layout.fire.x, layout.fire.y, state.time, state.poke > 0, state.reduced);
+  const dogSprite = state.dog ? [{ y: state.dog.y, draw: () => drawDog(ctx, state.dog) }] : [];
   if (!seated && !onDock && !hoppingBoat) {
     const sprites = [
       { y: state.player.y, draw: () => drawPlayer(false) },
-      { y: layout.fire.y + 8, draw: () => drawFlame(ctx, world.fire, layout.fire.x, layout.fire.y, state.time, state.poke > 0, state.reduced) },
+      { y: layout.fire.y + 8, draw: flame },
+      ...dogSprite,
     ];
     sprites.sort((a, b) => a.y - b.y);
     for (const sprite of sprites) sprite.draw();
   } else {
-    drawFlame(ctx, world.fire, layout.fire.x, layout.fire.y, state.time, state.poke > 0, state.reduced);
+    const sprites = [
+      { y: layout.fire.y + 8, draw: flame },
+      ...dogSprite,
+    ];
+    sprites.sort((a, b) => a.y - b.y);
+    for (const sprite of sprites) sprite.draw();
   }
 
   applyFirelight(ctx, world.baked, state.time, state.reduced, world.fire.strength);
+  if (state.dog) {
+    drawDog(ctx, state.dog);
+    const cover = [];
+    if (layout.fire.y + 8 > state.dog.y) cover.push({ y: layout.fire.y + 8, draw: flame });
+    if (!seated && !onDock && !hoppingBoat && state.player.y > state.dog.y) {
+      cover.push({ y: state.player.y, draw: () => drawPlayer(false) });
+    }
+    cover.sort((a, b) => a.y - b.y);
+    for (const sprite of cover) sprite.draw();
+  }
   drawBeam(ctx, layout, state.time, state.reduced);
   drawMoon(ctx, layout.moon.x, layout.moon.y);
   drawSign(ctx, layout.signs.projects.x, layout.signs.projects.y, "Projects");

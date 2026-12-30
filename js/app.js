@@ -1,6 +1,7 @@
 import { loadContent, isHttpUrl, isLocalPath } from "./content.js";
 import { createSound } from "./sound.js";
 import { canStand, createWorld, drawFrame, findPath, nearestOpen } from "./world.js";
+import { createDog, updateDog } from "./dog.js";
 
 const canvas = document.getElementById("scene");
 const ctx = canvas.getContext("2d");
@@ -80,6 +81,7 @@ function resize() {
     player.y = open.y;
   }
   state.path = [];
+  state.dog = createDog(world.layout, reduced);
   window.jarenCampfire.world = world;
   window.jarenCampfire.pixel = pixel;
 }
@@ -384,6 +386,7 @@ function tick(now) {
     step(dt);
     touchFire();
     arrivePending();
+    updateDog(state.dog, dt, world, state.player);
     if (ctx) drawFrame(ctx, world, state);
     setPrompt(nearestLandmark());
     syncSound();
