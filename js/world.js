@@ -4,8 +4,6 @@ import {
   drawBeam,
   drawBoatRig,
   drawBoatHull,
-  boatContains,
-  clipToBoat,
   drawDock,
   drawEyes,
   drawHouse,
@@ -80,15 +78,19 @@ function layoutFor(w, h) {
     w: portrait ? 48 : 64,
     h: 8,
   };
+  const boatW = portrait ? 52 : 66;
+  const mastCol = Math.round(boatW * 0.56);
   const boat = {
-    x: Math.max(8, dock.x - 20),
-    y: dock.y + dock.h + 12,
-    w: portrait ? 52 : 66,
+    x: Math.max(8, Math.min(dock.x + 22 - mastCol, shore - boatW - 2)),
+    y: dock.y + dock.h + 4,
+    w: boatW,
     h: portrait ? 18 : 20,
     mast: portrait ? 34 : 42,
   };
   layout.dock = dock;
   layout.boat = boat;
+  layout.board = { x: boat.x + mastCol - 12, y: dock.y + 4 };
+  layout.seat = { x: boat.x + mastCol - 12, y: boat.y + 11 };
   const lightY = portrait ? Math.round(layout.waterTop - 18) : Math.round(horizon + 112);
   const lightShore = shoreAt(layout, lightY);
   layout.lighthouse = {
@@ -102,7 +104,7 @@ function layoutFor(w, h) {
   layout.fronts = {
     projects: { x: layout.lighthouse.x + 16, y: layout.lighthouse.base + 8 },
     interests: { x: house.x + 19, y: house.base + 5 },
-    intro: { x: boat.x + 18, y: boat.y + 12 },
+    intro: { x: layout.board.x, y: layout.board.y },
     fire: { x: fireX, y: fireY + 28 },
   };
   layout.signs = {
@@ -197,22 +199,17 @@ function buildDirt(w, h, layout) {
   stampTrail(dirt, w, h, dockExit.x, dockExit.y, dockEnd.x, dockEnd.y, layout.portrait ? 7 : -5, trailR);
   stampTrail(dirt, w, h, layout.lighthouse.x - 4, layout.dock.y - 2, layout.dock.x + 10, layout.dock.y + 3, 0, trailR);
   stampTrail(dirt, w, h, lightExit.x, lightExit.y, layout.fronts.projects.x, layout.lighthouse.base + 1, -6, trailR);
-  stampRect(dirt, w, h, layout.boat.x + 6, layout.boat.y + 4, layout.boat.w - 12, layout.boat.h - 6);
   stampRect(dirt, w, h, layout.dock.x, layout.dock.y, layout.dock.w, layout.dock.h);
 
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
       if (!inWater(layout, x, y)) continue;
-      const onBoat = x >= layout.boat.x + 6 && x <= layout.boat.x + layout.boat.w - 6
-        && y >= layout.boat.y + 4 && y <= layout.boat.y + layout.boat.h - 3;
       const onDock = x >= layout.dock.x && x <= layout.dock.x + layout.dock.w
         && y >= layout.dock.y && y <= layout.dock.y + layout.dock.h;
-      if (!onBoat && !onDock) dirt[y * w + x] = 0;
+      if (!onDock) dirt[y * w + x] = 0;
     }
   }
-  stampRect(dirt, w, h, layout.boat.x + 6, layout.boat.y + 4, layout.boat.w - 12, layout.boat.h - 6);
   stampRect(dirt, w, h, layout.dock.x, layout.dock.y, layout.dock.w, layout.dock.h);
-  stampRect(dirt, w, h, layout.boat.x + 12, layout.dock.y + 2, 10, layout.boat.y - layout.dock.y + 4);
   stampTrail(dirt, w, h, layout.lighthouse.x + 2, layout.dock.y - 4, layout.dock.x + layout.dock.w - 4, layout.dock.y + 3, 0, trailR);
 
   clearBehind(dirt, w, h, layout.lighthouse.x - 2, layout.lighthouse.base, 34);
@@ -294,6 +291,11 @@ function inSolid(world, x, y) {
 }
 
 export function canStand(world, x, y) {
+  if (inWater(world.layout, x | 0, y | 0)) {
+    const dock = world.layout.dock;
+    const onDock = x >= dock.x && x <= dock.x + dock.w && y >= dock.y && y <= dock.y + dock.h;
+    if (!onDock) return false;
+  }
   if (!onDirt(world, x, y)) return false;
   if (inSolid(world, x, y)) return false;
   return true;
@@ -390,17 +392,14 @@ export function drawFrame(ctx, world, state) {
   drawDock(ctx, layout.dock);
   const bob = state.reduced ? 0 : Math.round(Math.sin(state.time * 1.4));
   const boat = layout.boat;
-  const aboard = boatContains(boat, state.player.x, state.player.y, bob);
   const dock = layout.dock;
-  const onDock = !aboard
-    && state.player.x >= dock.x - 1 && state.player.x <= dock.x + dock.w + 1
-    && state.player.y >= dock.y - 2 && state.player.y <= dock.y + dock.h;
-  const boarding = !aboard && !onDock
-    && state.player.x >= boat.x && state.player.x <= boat.x + boat.w
-    && state.player.y > dock.y + dock.h && state.player.y < boat.y + boat.h + bob;
-  const drawPlayer = (hideShadow, seatY) => {
-    const y = seatY == null ? state.player.y - (state.player.hop || 0) : seatY;
-    drawHero(ctx, state.player.x, y, state.player.face, state.player.frame, state.player.moving, state.time, state.player.burn || 0, hideShadow);
+  const seated = !!state.seated;
+  const hoppingBoat = !!(state.hopping && state.hopping.boat);
+  const onDock = !seated && !hoppingBoat
+    && state.player.x >= dock.x && state.player.x <= dock.x + dock.w
+    && state.player.y >= dock.y && state.player.y <= dock.y + dock.h;
+  const drawPlayer = (hideShadow) => {
+    drawHero(ctx, state.player.x, state.player.y - (state.player.hop || 0), state.player.face, state.player.frame, state.player.moving, state.time, state.player.burn || 0, hideShadow);
   };
 
   const nearHouse = Math.hypot(state.player.x - layout.fronts.interests.x, state.player.y - layout.fronts.interests.y) < 30;
@@ -409,14 +408,9 @@ export function drawFrame(ctx, world, state) {
 
   if (onDock) drawPlayer(false);
   drawBoatRig(ctx, boat, bob);
-  if (aboard || boarding) {
-    ctx.save();
-    clipToBoat(ctx, boat, bob);
-    drawPlayer(true, boat.y + bob + 11);
-    ctx.restore();
-  }
+  if (seated || hoppingBoat) drawPlayer(true);
   drawBoatHull(ctx, boat, bob);
-  if (!aboard && !onDock && !boarding) {
+  if (!seated && !onDock && !hoppingBoat) {
     const sprites = [
       { y: state.player.y, draw: () => drawPlayer(false) },
       { y: layout.fire.y + 8, draw: () => drawFlame(ctx, world.fire, layout.fire.x, layout.fire.y, state.time, state.poke > 0, state.reduced) },

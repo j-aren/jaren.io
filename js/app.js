@@ -24,6 +24,7 @@ const state = {
   path: [],
   pending: null,
   burnLock: false,
+  seated: false,
   player: { x: 0, y: 0, vx: 0, vy: 0, face: "down", frame: 0, moving: false, hop: 0, burn: 0, smoke: 0 },
 };
 
@@ -70,6 +71,9 @@ function resize() {
   if (!player.x || !prev) {
     player.x = world.layout.spawn.x;
     player.y = world.layout.spawn.y;
+  } else if (state.seated) {
+    player.x = world.layout.seat.x;
+    player.y = world.layout.seat.y;
   } else if (!canStand(world, player.x, player.y)) {
     const open = nearestOpen(world, player.x, player.y);
     player.x = open.x;
@@ -143,6 +147,47 @@ function walkTo(x, y, pending, avoidFire = true) {
   state.pending = pending || null;
 }
 
+function atBoard() {
+  const board = world.layout.board;
+  return Math.hypot(state.player.x - board.x, state.player.y - board.y) < 8;
+}
+
+function hopBoat(toSeat) {
+  const from = toSeat ? world.layout.board : world.layout.seat;
+  const to = toSeat ? world.layout.seat : world.layout.board;
+  state.path = [];
+  state.player.vx = 0;
+  state.player.vy = 0;
+  if (reduced) {
+    state.player.x = to.x;
+    state.player.y = to.y;
+    state.player.hop = 0;
+    state.seated = toSeat;
+    state.hopping = null;
+    if (toSeat && state.pending === "intro") {
+      state.pending = null;
+      openPanel("intro", true);
+    }
+    return;
+  }
+  state.hopping = { t: 0, dur: 0.3, boat: true, seat: toSeat, x0: from.x, y0: from.y, x1: to.x, y1: to.y };
+  state.player.x = from.x;
+  state.player.y = from.y;
+}
+
+function requestBoard() {
+  if (state.seated) {
+    openPanel("intro", true);
+    return;
+  }
+  if (atBoard()) {
+    state.pending = "intro";
+    hopBoat(true);
+    return;
+  }
+  walkTo(world.layout.board.x, world.layout.board.y, "intro");
+}
+
 function arrivePending() {
   if (!state.pending) return;
   const mark = landmarks().find((item) => item.id === state.pending);
@@ -150,11 +195,16 @@ function arrivePending() {
     state.pending = null;
     return;
   }
-  const boat = world.layout.boat;
-  const inBoat = state.player.x >= boat.x + 6 && state.player.x <= boat.x + boat.w - 6
-    && state.player.y >= boat.y + 4 && state.player.y <= boat.y + boat.h - 2;
-  const close = Math.hypot(state.player.x - mark.x, state.player.y - mark.y) < 16;
-  if (state.pending === "intro" ? inBoat : close) {
+  if (state.pending === "intro") {
+    if (state.seated) {
+      state.pending = null;
+      openPanel("intro", true);
+    } else if (atBoard() && !state.hopping) {
+      hopBoat(true);
+    }
+    return;
+  }
+  if (Math.hypot(state.player.x - mark.x, state.player.y - mark.y) < 16) {
     const id = state.pending;
     state.pending = null;
     state.path = [];
@@ -436,7 +486,7 @@ function step(dt) {
   if (state.hopping) {
     const hop = state.hopping;
     hop.t += dt;
-    const u = Math.min(1, hop.t / 0.28);
+    const u = Math.min(1, hop.t / (hop.dur || 0.28));
     player.x = hop.x0 + (hop.x1 - hop.x0) * u;
     player.y = hop.y0 + (hop.y1 - hop.y0) * u;
     player.hop = Math.sin(u * Math.PI) * 7;
@@ -448,6 +498,18 @@ function step(dt) {
       player.hop = 0;
       player.moving = false;
       state.hopping = null;
+      if (hop.boat) {
+        state.seated = !!hop.seat;
+        if (state.seated && state.pending === "intro") {
+          state.pending = null;
+          openPanel("intro", true);
+        } else if (!state.seated && state.afterHop) {
+          const next = state.afterHop;
+          state.afterHop = null;
+          walkTo(next.x, next.y, next.pending || null);
+        }
+        return;
+      }
       if (!canStand(world, player.x, player.y)) {
         const open = nearestOpen(world, player.x, player.y);
         player.x = open.x;
@@ -457,6 +519,10 @@ function step(dt) {
     return;
   }
   if (!dialog.hidden) return;
+  if (state.seated) {
+    if (keys.size) hopBoat(false);
+    return;
+  }
   let ax = 0;
   let ay = 0;
   if (keys.has("arrowleft") || keys.has("a")) ax -= 1;
@@ -469,6 +535,10 @@ function step(dt) {
   if (ax || ay) {
     state.path = [];
     state.pending = null;
+    if (ay > 0 && atBoard()) {
+      hopBoat(true);
+      return;
+    }
     const len = Math.hypot(ax, ay);
     wishX = (ax / len) * 62;
     wishY = (ay / len) * 62;
@@ -515,7 +585,16 @@ canvas.addEventListener("pointerdown", (event) => {
     walkTo(fire.x, fire.y + 2, null, false);
     return;
   }
+  if (state.seated) {
+    state.afterHop = { x: point.x, y: point.y };
+    hopBoat(false);
+    return;
+  }
   const building = hitBuilding(point);
+  if (building === "intro") {
+    requestBoard();
+    return;
+  }
   if (building) {
     const front = world.layout.fronts[building];
     walkTo(front.x, front.y, building);
@@ -557,6 +636,7 @@ window.addEventListener("keydown", (event) => {
     if (mark) {
       event.preventDefault();
       if (mark.id === "fire") pokeFire();
+      else if (mark.id === "intro") requestBoard();
       else openPanel(mark.id, true);
     }
   }
@@ -583,7 +663,8 @@ dialog.addEventListener("keydown", (event) => {
 for (const link of document.querySelectorAll("[data-panel]")) {
   link.addEventListener("click", (event) => {
     event.preventDefault();
-    openPanel(link.dataset.panel, true);
+    if (link.dataset.panel === "intro") requestBoard();
+    else openPanel(link.dataset.panel, true);
   });
 }
 
@@ -611,7 +692,7 @@ function onBoat() {
   if (!world) return false;
   const boat = world.layout.boat;
   const player = state.player;
-  return player.x >= boat.x && player.x <= boat.x + boat.w && player.y >= boat.y && player.y <= boat.y + boat.h + 2;
+  return !!state.seated;
 }
 
 function syncSound() {

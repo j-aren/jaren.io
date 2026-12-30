@@ -391,8 +391,28 @@ export function drawMoonReflection(ctx, layout, time, reduced) {
   }
 }
 
+function ditherShadow(ctx, x, y, w, h) {
+  const x0 = Math.max(0, Math.round(x));
+  const y0 = Math.max(0, Math.round(y));
+  const x1 = Math.min(ctx.canvas.width, x0 + Math.round(w));
+  const y1 = Math.min(ctx.canvas.height, y0 + Math.round(h));
+  if (x1 <= x0 || y1 <= y0) return;
+  const image = ctx.getImageData(x0, y0, x1 - x0, y1 - y0);
+  const data = image.data;
+  for (let yy = 0; yy < y1 - y0; yy++) {
+    for (let xx = 0; xx < x1 - x0; xx++) {
+      if (((x0 + xx) + (y0 + yy)) & 1) continue;
+      const i = (yy * (x1 - x0) + xx) * 4;
+      data[i] = Math.round(data[i] * 0.62);
+      data[i + 1] = Math.round(data[i + 1] * 0.62);
+      data[i + 2] = Math.round(data[i + 2] * 0.7);
+    }
+  }
+  ctx.putImageData(image, x0, y0);
+}
+
 export function drawDock(ctx, dock) {
-  px(ctx, dock.x + 1, dock.y + dock.h + 1, "rgba(4,10,16,0.45)", dock.w - 2, 2);
+  ditherShadow(ctx, dock.x + 1, dock.y + dock.h, dock.w - 2, 2);
   for (let x = dock.x; x < dock.x + dock.w; x++) {
     const plank = Math.floor((x - dock.x) / 4);
     for (let y = dock.y; y < dock.y + dock.h; y++) {
@@ -450,7 +470,7 @@ export function drawBoatRig(ctx, boat, bob = 0) {
   const y = boat.y + bob;
   for (let col = 3; col < w - 2; col++) {
     const bottom = boatBottom(boat, col, y);
-    px(ctx, boat.x + col, bottom + 1, "rgba(4,10,16,0.62)", 1, 2);
+    if (((boat.x + col) + bottom) % 2 === 0) px(ctx, boat.x + col, bottom + 1, "rgba(8,16,24,0.35)");
     if ((col & 3) === 1) px(ctx, boat.x + col, bottom + 3, "#1a3344", 2, 1);
   }
   const mastCol = Math.round(w * 0.56);
@@ -477,31 +497,9 @@ export function drawBoatHull(ctx, boat, bob = 0) {
   paintHull(ctx, boat, boat.y + bob, 0, boat.w);
 }
 
-export function boatContains(boat, x, y, bob = 0) {
-  const col = Math.round(x - boat.x);
-  if (col < 1 || col > boat.w - 2) return false;
-  const top = boatSheer(boat, col, boat.y + bob);
-  const bottom = boatBottom(boat, col, boat.y + bob);
-  return y >= top - 16 && y <= bottom + 1;
-}
-
-export function clipToBoat(ctx, boat, bob = 0) {
-  const y = boat.y + bob;
-  ctx.beginPath();
-  for (let col = 0; col < boat.w; col++) {
-    const top = y - boat.mast - 2;
-    if (col === 0) ctx.moveTo(boat.x + col, top);
-    else ctx.lineTo(boat.x + col, top);
-  }
-  for (let col = boat.w - 1; col >= 0; col--) {
-    ctx.lineTo(boat.x + col + 1, boatBottom(boat, col, y) + 0.5);
-  }
-  ctx.closePath();
-  ctx.clip();
-}
-
 export function drawLighthouse(ctx, x, base) {
-  px(ctx, x - 8, base - 1, "#080a0c", 46, 3);
+  px(ctx, x - 5, base + 1, "#1a2818", 3, 2);
+  px(ctx, x + 30, base, "#1c2c1a", 3, 2);
   px(ctx, x - 7, base - 6, "#3a3834", 8, 5);
   px(ctx, x - 2, base - 8, "#5a564e", 9, 6);
   px(ctx, x + 8, base - 7, "#6a665c", 7, 4);
@@ -566,7 +564,7 @@ export function drawBeam(ctx, layout, time, reduced) {
 
 export function drawHouse(ctx, house, near) {
   const { x, base } = house;
-  px(ctx, x - 4, base - 1, "rgba(0,0,0,0.42)", 46, 3);
+  ditherShadow(ctx, x + 1, base - 1, 36, 2);
   px(ctx, x - 1, base - 2, "#1a2818", 4, 3);
   px(ctx, x + 34, base - 2, "#1c2c1a", 5, 3);
   px(ctx, x + 36, base - 4, "#243820", 3, 3);
@@ -727,7 +725,7 @@ export function updateFire(fire, dt, poke, reduced) {
 }
 
 export function drawFirepit(ctx, x, y) {
-  px(ctx, x - 17, y + 10, "rgba(0,0,0,0.4)", 34, 3);
+  ditherShadow(ctx, x - 14, y + 10, 28, 2);
   const stones = [
     [-15, 4, 5, 3], [-10, 8, 5, 3], [-4, 10, 5, 3], [2, 10, 5, 3], [8, 8, 5, 3],
     [13, 4, 5, 3], [14, -1, 4, 3], [10, -5, 5, 3], [3, -7, 5, 3], [-4, -7, 5, 3],
